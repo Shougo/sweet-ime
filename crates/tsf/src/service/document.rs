@@ -380,6 +380,7 @@ fn refresh_candidates_with(
             st.session.options.gaming_mode && !low_load,
             st.session.options.window_fade && !low_load,
             &st.candidate_font,
+            st.session.options.candidate_row_gap as f32 / 10.0,
         );
     };
     let owned_range;

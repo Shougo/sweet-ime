@@ -633,6 +633,20 @@ impl eframe::App for App {
                                         toggle(ui, &mut self.opts.gaming_mode).changed();
                                 },
                             );
+                            setting_divider(ui);
+                            setting_row(
+                                ui,
+                                "候補の行間",
+                                "候補ウィンドウの行と行の間隔です（0〜16px）。",
+                                |ui| {
+                                    let mut gap =
+                                        self.opts.candidate_row_gap as f32 / 10.0;
+                                    if sweet_ui::slider(ui, egui::Slider::new(&mut gap, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
+                                        self.opts.candidate_row_gap = (gap * 10.0).round() as u16;
+                                        display_changed = true;
+                                    }
+                                },
+                            );
                             #[cfg(not(windows))]
                             {
                                 setting_divider(ui);
@@ -658,20 +672,6 @@ impl eframe::App for App {
                                             self.opts.candidate_selection_corner_radius as f32 / 10.0;
                                         if sweet_ui::slider(ui, egui::Slider::new(&mut radius, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
                                             self.opts.candidate_selection_corner_radius = (radius * 10.0).round() as u16;
-                                            display_changed = true;
-                                        }
-                                    },
-                                );
-                                setting_divider(ui);
-                                setting_row(
-                                    ui,
-                                    "候補の行間",
-                                    "候補ウィンドウの行と行の間隔です（0〜16px）。",
-                                    |ui| {
-                                        let mut gap =
-                                            self.opts.candidate_row_gap as f32 / 10.0;
-                                        if sweet_ui::slider(ui, egui::Slider::new(&mut gap, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
-                                            self.opts.candidate_row_gap = (gap * 10.0).round() as u16;
                                             display_changed = true;
                                         }
                                     },
