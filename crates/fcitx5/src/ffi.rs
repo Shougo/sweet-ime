@@ -453,7 +453,7 @@ pub unsafe extern "C" fn sweet_ui_load_theme(out: *mut SweetUiTheme) {
             border_width: 1.0,
             shadow: 1.0,
             gaming_border_width: 1.8,
-            selection_corner_radius: 4.8,
+            selection_corner_radius: 5.0,
         },
         || {
             let opts = sweet_engine::paths::load_options();

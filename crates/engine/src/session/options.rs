@@ -130,7 +130,7 @@ impl Default for Options {
             animation_speed: AnimationSpeed::Fast,
             gaming_mode: false,
             candidate_corner_radius: 8,
-            candidate_selection_corner_radius: 48,
+            candidate_selection_corner_radius: 50,
             candidate_border_width: 10,
             candidate_shadow: 100,
             candidate_gaming_border_width: 18,
@@ -155,6 +155,7 @@ impl Options {
     /// Parses `key = value` lines (`#` comments). Unknown keys are ignored.
     pub fn parse(text: &str) -> Self {
         let mut o = Self::default();
+        let mut selection_radius_seen = false;
         for line in text.lines() {
             let line = line.split('#').next().unwrap_or("").trim();
             let Some((k, v)) = line.split_once('=') else {
@@ -195,6 +196,7 @@ impl Options {
                     if let Some(x) = v.trim().parse::<f32>().ok().filter(|x| x.is_finite()) {
                         o.candidate_selection_corner_radius =
                             (x * 10.0).round().clamp(0.0, 160.0) as u16;
+                        selection_radius_seen = true;
                     }
                 }
                 "candidate_border_width" => {
@@ -225,6 +227,14 @@ impl Options {
                 "auto_low_load" => o.auto_low_load = on,
                 _ => {}
             }
+        }
+        if !selection_radius_seen {
+            // Settings written before the selection radius had its own key
+            // (and theme files exported then) do not contain it. Keep the
+            // look they had: the radius followed the window radius, capped
+            // at the old fixed 5.0. In tenths: min(50, radius * 25 / 4).
+            o.candidate_selection_corner_radius =
+                (o.candidate_corner_radius as u16 * 25 / 4).min(50);
         }
         o
     }
@@ -384,6 +394,23 @@ mod tests {
             Options::parse("candidate_selection_corner_radius = -1")
                 .candidate_selection_corner_radius,
             0
+        );
+        // Without the selection key, the radius is derived from the window
+        // radius so existing settings keep their look.
+        assert_eq!(Options::parse("").candidate_selection_corner_radius, 50);
+        assert_eq!(
+            Options::parse("candidate_corner_radius = 0").candidate_selection_corner_radius,
+            0
+        );
+        assert_eq!(
+            Options::parse("candidate_corner_radius = 4").candidate_selection_corner_radius,
+            25
+        );
+        // An explicit selection value wins over the derivation.
+        assert_eq!(
+            Options::parse("candidate_corner_radius = 0\ncandidate_selection_corner_radius = 8")
+                .candidate_selection_corner_radius,
+            80
         );
         assert_eq!(
             Options::parse("candidate_border_width = 0").candidate_border_width,
