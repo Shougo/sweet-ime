@@ -117,6 +117,7 @@ fn display_text(o: &Options) -> String {
          candidate_corner_radius = {}\n\
          candidate_selection_corner_radius = {}\n\
          candidate_row_gap = {}\n\
+         candidate_separator = {}\n\
          candidate_border_width = {}\n\
          candidate_shadow = {}\n\
          candidate_gaming_border_width = {}\n",
@@ -127,6 +128,7 @@ fn display_text(o: &Options) -> String {
         o.candidate_corner_radius,
         o.candidate_selection_corner_radius as f32 / 10.0,
         o.candidate_row_gap as f32 / 10.0,
+        on_off(o.candidate_separator),
         o.candidate_border_width as f32 / 10.0,
         o.candidate_shadow as f32 / 100.0,
         o.candidate_gaming_border_width as f32 / 10.0,
@@ -289,6 +291,7 @@ mod tests {
             candidate_shadow: 50,
             candidate_gaming_border_width: 25,
             candidate_row_gap: 45,
+            candidate_separator: true,
             ..Options::default()
         }
     }
