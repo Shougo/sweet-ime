@@ -575,12 +575,28 @@ pub fn reset_keymap() -> std::io::Result<()> {
     }
 }
 
+/// Reads a settings file for export. A missing file counts as defaults; any
+/// other read error is returned, so an export never silently drops settings.
+fn read_setting_or_default<T: Default>(name: &str, parse: impl Fn(&str) -> T) -> std::io::Result<T> {
+    match settings_read_path(name) {
+        Some(path) => match read_setting(&path) {
+            Ok(text) => Ok(parse(&text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+            Err(e) => Err(e),
+        },
+        None => Ok(T::default()),
+    }
+}
+
 /// Writes the current theme (display settings, user theme and saved presets)
 /// to `path` as a theme bundle.
 pub fn export_theme(path: &std::path::Path) -> std::io::Result<()> {
     let bundle = crate::theme_bundle::ThemeBundle {
-        display: Some(load_options()),
-        user_theme: Some(load_user_theme()),
+        display: Some(read_setting_or_default("config.txt", crate::Options::parse)?),
+        user_theme: Some(read_setting_or_default(
+            "user_theme.txt",
+            crate::UserTheme::parse,
+        )?),
         presets: load_saved_user_themes()?,
     };
     let text = crate::theme_bundle::export_text(&bundle);

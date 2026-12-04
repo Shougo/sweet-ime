@@ -192,15 +192,27 @@ pub fn merge_presets(
     existing: &[SavedUserTheme],
     incoming: &[SavedUserTheme],
 ) -> Vec<SavedUserTheme> {
+    use std::collections::{HashMap, HashSet};
+
     let mut out = existing.to_vec();
+    let mut taken: HashSet<String> = out.iter().map(|saved| saved.name.clone()).collect();
+    // The next suffix to try for each base name, so repeated names stay linear.
+    let mut next_suffix: HashMap<String, u32> = HashMap::new();
     for preset in incoming {
         let base = preset.name.clone();
-        let mut name = base.clone();
-        let mut n = 2;
-        while out.iter().any(|saved| saved.name == name) {
-            name = format!("{base} ({n})");
-            n += 1;
-        }
+        let name = if taken.contains(&base) {
+            let n = next_suffix.entry(base.clone()).or_insert(2);
+            loop {
+                let candidate = format!("{base} ({n})");
+                *n += 1;
+                if !taken.contains(&candidate) {
+                    break candidate;
+                }
+            }
+        } else {
+            base
+        };
+        taken.insert(name.clone());
         out.push(SavedUserTheme {
             name,
             theme: preset.theme,
