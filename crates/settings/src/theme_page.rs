@@ -1,9 +1,9 @@
 //! Theme picker: a small preview of the candidate window per theme, plus a
 //! separate customizable user theme with background opacity and saved presets.
 
+use sweet_engine::theme::{Colors, MIN_BG_ALPHA, Rgb, SavedUserTheme, sanitize_theme_name};
 #[cfg(not(windows))]
 use sweet_engine::theme::{MAX_PANEL_PADDING, MIN_PANEL_PADDING};
-use sweet_engine::theme::{Colors, MIN_BG_ALPHA, Rgb, SavedUserTheme, sanitize_theme_name};
 use sweet_engine::{Theme, UserTheme};
 use sweet_ui::card_frame;
 use sweet_ui::eframe::egui::{
@@ -15,9 +15,14 @@ use sweet_ui::metrics::{L, M, RADIUS_CARD, RADIUS_CONTROL, RADIUS_SMALL, S, XS};
 /// The smallest theme tile; tiles grow to fill each row of the gallery.
 const TILE: Vec2 = Vec2::new(176.0, 150.0);
 
+/// How many minimum-width tiles fit in `available`.
+fn tile_columns(available: f32) -> usize {
+    (((available + M) / (TILE.x + M)).floor() as usize).max(1)
+}
+
 /// The width of theme tiles that fill rows of `available` width evenly.
 fn tile_width(available: f32) -> f32 {
-    let columns = ((available + M) / (TILE.x + M)).floor().max(1.0);
+    let columns = tile_columns(available) as f32;
     // Stay just under the row width, so rounding never wraps a tile.
     ((available - M * (columns - 1.0)) / columns - 0.5)
         .floor()
@@ -294,33 +299,52 @@ pub fn ui(
             ui.label(RichText::new("保存したユーザーテーマ").size(14.5));
             ui.add_space(S);
             let mut remove_idx = None;
-            let tile_w = tile_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(M, M);
-                for (i, saved) in saved_themes.iter().enumerate() {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(XS, XS);
-                        let is_active =
-                            *current == Theme::Custom && saved.theme.colors() == user_theme.colors();
-                        if tile(ui, tile_w, &saved.name, &saved.name, saved.theme.colors(), is_active)
-                            .clicked()
-                        {
-                            *user_theme = saved.theme;
-                            *save_name = saved.name.clone();
-                            edited = true;
-                        }
-                        if ui
-                            .add_sized(
-                                [tile_w, 24.0],
-                                egui::Button::new(RichText::new("削除").small()),
+            // Lay the tiles out in explicit rows: a `ui.vertical` group
+            // inside `horizontal_wrapped` never wraps, so with enough saved
+            // themes the row (and the card and scroll area around it) grows
+            // past the page width instead of flowing onto a second row.
+            let available = ui.available_width();
+            let tile_w = tile_width(available);
+            let columns = tile_columns(available);
+            for (row, chunk) in saved_themes.chunks(columns).enumerate() {
+                if row > 0 {
+                    ui.add_space(M);
+                }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(M, M);
+                    for (j, saved) in chunk.iter().enumerate() {
+                        let i = row * columns + j;
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(XS, XS);
+                            let is_active = *current == Theme::Custom
+                                && saved.theme.colors() == user_theme.colors();
+                            if tile(
+                                ui,
+                                tile_w,
+                                &saved.name,
+                                &saved.name,
+                                saved.theme.colors(),
+                                is_active,
                             )
                             .clicked()
-                        {
-                            remove_idx = Some(i);
-                        }
-                    });
-                }
-            });
+                            {
+                                *user_theme = saved.theme;
+                                *save_name = saved.name.clone();
+                                edited = true;
+                            }
+                            if ui
+                                .add_sized(
+                                    [tile_w, 24.0],
+                                    egui::Button::new(RichText::new("削除").small()),
+                                )
+                                .clicked()
+                            {
+                                remove_idx = Some(i);
+                            }
+                        });
+                    }
+                });
+            }
             if let Some(i) = remove_idx {
                 saved_themes.remove(i);
                 change.saved_themes_changed = true;
@@ -449,26 +473,32 @@ fn tile(
         let outline = rounded_outline(win, RADIUS_CONTROL as f32);
         for row in 0..rows {
             for col in 0..cols {
-                let min = pos2(win.left() + col as f32 * cell, win.top() + row as f32 * cell);
-                let max = pos2((min.x + cell).min(win.right()), (min.y + cell).min(win.bottom()));
+                let min = pos2(
+                    win.left() + col as f32 * cell,
+                    win.top() + row as f32 * cell,
+                );
+                let max = pos2(
+                    (min.x + cell).min(win.right()),
+                    (min.y + cell).min(win.bottom()),
+                );
                 let square = [min, pos2(max.x, min.y), max, pos2(min.x, max.y)];
                 let clipped = clip_convex(&square, &outline);
                 if clipped.len() >= 3 {
                     painter.add(egui::Shape::convex_polygon(
                         clipped,
-                        if (row + col) % 2 == 0 { light_sq } else { dark_sq },
+                        if (row + col) % 2 == 0 {
+                            light_sq
+                        } else {
+                            dark_sq
+                        },
                         Stroke::NONE,
                     ));
                 }
             }
         }
     }
-    let bg_fill = Color32::from_rgba_unmultiplied(
-        c.bg.0,
-        c.bg.1,
-        c.bg.2,
-        (bg_alpha * 255.0).round() as u8,
-    );
+    let bg_fill =
+        Color32::from_rgba_unmultiplied(c.bg.0, c.bg.1, c.bg.2, (bg_alpha * 255.0).round() as u8);
     painter.rect(
         win,
         CornerRadius::same(RADIUS_CONTROL),
