@@ -2698,6 +2698,15 @@ fn space_conversion_splits_dictionary_phrases_into_bunsetsu() {
         ("むかしをおもいだした", "昔を|思い出した"),
         ("まるいテーブルをかった", "丸い|テーブルを|買った"),
         ("もうしわけないのですがおくれます", "申し訳ないのですが|遅れます"),
+        // Phrases with a particle inside split at the particle: Mozc lists
+        // 虫を退治 as a noun, and SudachiDict the title 風が吹いている.
+        ("むしをたいじしておく", "虫を|退治しておく"),
+        ("きもちいいかぜがふいている", "気持ちいい|風が|吹いている"),
+        ("きかいがこしょうした", "機械が|故障した"),
+        // Words that only look like a particle and a word stay whole.
+        ("あいてをたたきのめす", "相手を|叩きのめす"),
+        ("ごはんをたべながらテレビをみる", "ご飯を|食べながら|テレビを|見る"),
+        ("そうじきをかける", "掃除機を|かける"),
     ] {
         let mut s = plain();
         type_str(&mut s, &c, reading);
@@ -2794,4 +2803,20 @@ fn backspace_reopens_a_commit_with_letters_left_between_kana() {
     type_str(&mut s, &c, "to-kn");
     assert!(s.handle(&c, Key::Enter));
     assert!(!s.backspace_reopens());
+}
+
+#[test]
+fn suggestions_never_hold_only_the_hiragana_reading() {
+    let Some(c) = converter() else { return };
+    // Typing a sentence quickly switched the list between predictions and the
+    // bare reading on every key, resizing and moving the window each time.
+    let mut s = Session::new();
+    for ch in "saigensurukanatoomottarasaigensitanodesaigensimasita".chars() {
+        s.handle(&c, Key::Char(ch));
+        if let Some(list) = s.candidates() {
+            let only_kana = list.items.len() == 1
+                && list.items[0].chars().all(|c| matches!(c, 'ぁ'..='ゖ' | 'ー'));
+            assert!(!only_kana, "{:?} after {ch}", list.items);
+        }
+    }
 }
