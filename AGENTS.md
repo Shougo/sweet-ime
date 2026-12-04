@@ -27,6 +27,8 @@ Use stable Rust with MSVC on Windows. Run `rustup target add i686-pc-windows-msv
 
 Use four-space Rust indentation, `snake_case` for functions, modules, and descriptive test names, and `UpperCamelCase` for types. Use rustfmt on edited Rust code and keep formatting changes scoped. Keep shared conversion logic in `engine` and platform integration in the corresponding frontend.
 
+Follow `DESIGN.md` for the look of the settings app and candidate windows. Keep the current look as the default: a new display option defaults to today's look, and settings or theme files without the option keep it too.
+
 Use Rust's built-in test framework. Dictionary-backed session tests skip without `data/system.dict`. Model-backed tests need the local zenz files. For ranking changes, compare before-and-after accuracy and latency using the CLI `eval` command. Keep generated dictionaries, model files, and build outputs out of Git.
 
 ## Commits and Pull Requests
