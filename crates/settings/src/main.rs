@@ -219,6 +219,18 @@ struct App {
     saved_user_themes_error: Option<String>,
     #[cfg(not(target_os = "macos"))]
     user_theme_name: String,
+    /// Path typed into the theme file card.
+    #[cfg(target_os = "linux")]
+    theme_file: String,
+    /// Result of the last export or import, shown under the card's buttons.
+    #[cfg(target_os = "linux")]
+    theme_file_message: Option<(String, bool)>,
+    /// Whether the export and import include the look (shape and user theme).
+    #[cfg(target_os = "linux")]
+    theme_file_appearance: bool,
+    /// Whether the export and import include the saved presets.
+    #[cfg(target_os = "linux")]
+    theme_file_presets: bool,
     #[cfg(not(target_os = "macos"))]
     font_picker: Option<font_picker::FontPicker>,
     status: Option<(String, bool)>,
@@ -314,6 +326,14 @@ impl App {
             saved_user_themes_error,
             #[cfg(not(target_os = "macos"))]
             user_theme_name: String::new(),
+            #[cfg(target_os = "linux")]
+            theme_file: default_theme_file(),
+            #[cfg(target_os = "linux")]
+            theme_file_message: None,
+            #[cfg(target_os = "linux")]
+            theme_file_appearance: true,
+            #[cfg(target_os = "linux")]
+            theme_file_presets: true,
             #[cfg(not(target_os = "macos"))]
             // Start listing the installed fonts before the page opens.
             font_picker: Some(font_picker::FontPicker::new()),
@@ -690,6 +710,137 @@ impl eframe::App for App {
                             self.saved_user_themes_error.as_deref(),
                             &mut self.user_theme_name,
                         );
+                        #[cfg(target_os = "linux")]
+                        {
+                            section_header(ui, "テーマファイル");
+                            ui.label(
+                                RichText::new(
+                                    "候補ウィンドウの形、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
+                                )
+                                .small()
+                                .weak(),
+                            );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.theme_file)
+                                    .hint_text("ファイルのパス")
+                                    .desired_width(f32::INFINITY),
+                            );
+                            let path = self.theme_file.trim().trim_matches('"').to_string();
+                            let mut export_typed = false;
+                            let mut export_dialog = false;
+                            let mut import_typed = false;
+                            let mut import_dialog = false;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.checkbox(
+                                    &mut self.theme_file_appearance,
+                                    "外観（候補ウィンドウの形とユーザーテーマ）",
+                                );
+                                ui.checkbox(&mut self.theme_file_presets, "保存したテーマ");
+                            });
+                            let selection = sweet_engine::theme_bundle::Selection {
+                                appearance: self.theme_file_appearance,
+                                presets: self.theme_file_presets,
+                            };
+                            let nothing_selected = !selection.appearance && !selection.presets;
+                            ui.horizontal_wrapped(|ui| {
+                                egui::ComboBox::from_id_salt("theme_file_export")
+                                    .selected_text("エクスポート")
+                                    .show_ui(ui, |ui| {
+                                        export_typed =
+                                            ui.selectable_label(false, "このファイルに上書き保存").clicked();
+                                        export_dialog =
+                                            ui.selectable_label(false, "場所を選択して保存").clicked();
+                                    });
+                                egui::ComboBox::from_id_salt("theme_file_import")
+                                    .selected_text("インポート")
+                                    .show_ui(ui, |ui| {
+                                        import_typed =
+                                            ui.selectable_label(false, "このファイルから読み込み").clicked();
+                                        import_dialog =
+                                            ui.selectable_label(false, "場所を選択して読み込み").clicked();
+                                    });
+                            });
+                            // The file for the option chosen this frame; `None` when the dialog was cancelled.
+                            let request = if export_typed {
+                                Some((true, Some(std::path::PathBuf::from(&path))))
+                            } else if export_dialog {
+                                Some((true, theme_file_save_dialog()))
+                            } else if import_typed {
+                                Some((false, Some(std::path::PathBuf::from(&path))))
+                            } else if import_dialog {
+                                Some((false, theme_file_open_dialog()))
+                            } else {
+                                None
+                            };
+                            if let Some((export, file)) = request {
+                                match file {
+                                    Some(_) if nothing_selected => {
+                                        self.theme_file_message = Some((
+                                            "書き出す・読み込む項目を選んでください。".to_string(),
+                                            false,
+                                        ));
+                                    }
+                                    Some(file) if !file.as_os_str().is_empty() => {
+                                        if export {
+                                            self.theme_file_message =
+                                                Some(match paths::export_theme(&file, selection) {
+                                                    Ok(()) => (
+                                                        format!(
+                                                            "テーマを書き出しました: {}",
+                                                            file.display()
+                                                        ),
+                                                        true,
+                                                    ),
+                                                    Err(e) => {
+                                                        (format!("書き出せませんでした: {e}"), false)
+                                                    }
+                                                });
+                                        } else {
+                                            self.theme_file_message =
+                                                Some(match paths::import_theme(&file, selection) {
+                                                    Ok(summary) => {
+                                                        // Take the imported settings into the window, so the
+                                                        // next save does not write the old values back.
+                                                        self.opts = paths::load_options();
+                                                        self.user_theme = paths::load_user_theme();
+                                                        match paths::load_saved_user_themes() {
+                                                            Ok(themes) => {
+                                                                self.saved_user_themes = themes;
+                                                                self.saved_user_themes_error = None;
+                                                            }
+                                                            Err(e) => {
+                                                                self.saved_user_themes_error =
+                                                                    Some(e.to_string());
+                                                            }
+                                                        }
+                                                        fcitx_theme::reload_sweetui();
+                                                        (import_message(summary), true)
+                                                    }
+                                                    Err(e) => {
+                                                        (format!("読み込めませんでした: {e}"), false)
+                                                    }
+                                                });
+                                        }
+                                    }
+                                    Some(_) => {
+                                        self.theme_file_message = Some((
+                                            "ファイルのパスを入力してください。".to_string(),
+                                            false,
+                                        ));
+                                    }
+                                    None => {}
+                                }
+                            }
+                            if let Some((msg, ok)) = &self.theme_file_message {
+                                let color = if *ok {
+                                    ui.visuals().weak_text_color()
+                                } else {
+                                    ui.visuals().error_fg_color
+                                };
+                                ui.label(RichText::new(msg).small().color(color));
+                            }
+                        }
+
                         let mut save_ok = true;
                         if theme_change.saved_themes_changed
                             && self.saved_user_themes_error.is_none()
@@ -1118,4 +1269,47 @@ impl App {
             });
         }
     }
+}
+
+/// The save dialog for an exported theme, starting with `theme.txt`.
+#[cfg(target_os = "linux")]
+fn theme_file_save_dialog() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("テーマを書き出す")
+        .set_file_name("theme.txt")
+        .add_filter("Sweet IME のテーマ", &["txt"])
+        .save_file()
+}
+
+/// The open dialog for a theme file to import.
+#[cfg(target_os = "linux")]
+fn theme_file_open_dialog() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("テーマを読み込む")
+        .add_filter("Sweet IME のテーマ", &["txt"])
+        .pick_file()
+}
+
+/// The message shown after an import, including how many presets were added or left out.
+#[cfg(target_os = "linux")]
+fn import_message(summary: sweet_engine::theme_bundle::ImportSummary) -> String {
+    match (summary.presets_added, summary.presets_skipped) {
+        (0, 0) => "テーマを読み込みました。".to_string(),
+        (added, 0) => format!("テーマを読み込みました。プリセットを {added} 件追加しました。"),
+        (0, skipped) => format!(
+            "テーマを読み込みました。同じ内容のプリセットが {skipped} 件あったため、追加しませんでした。"
+        ),
+        (added, skipped) => format!(
+            "テーマを読み込みました。プリセットを {added} 件追加し、同じ内容の {skipped} 件は省きました。"
+        ),
+    }
+}
+
+/// The default theme file path: `theme.txt` in the settings folder.
+#[cfg(target_os = "linux")]
+fn default_theme_file() -> String {
+    sweet_engine::paths::config_file()
+        .and_then(|p| p.parent().map(|dir| dir.join("theme.txt")))
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }

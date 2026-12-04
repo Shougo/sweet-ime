@@ -19,6 +19,7 @@ ed25519-dalek = "3"
 base64 = "0.22"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+rfd = "0.15"
 raw-window-handle = "0.6"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
