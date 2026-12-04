@@ -1644,6 +1644,7 @@ mod tests {
                 hover: rgb(0xff, 0xff, 0xff, 0.08),
                 accent: rgb(0x60, 0xcd, 0xff, 1.0),
                 border: COLORREF(0x404040),
+                separator: rgb(0x40, 0x40, 0x40, 0.5),
                 dark: true,
             };
             render_menu_surface(
