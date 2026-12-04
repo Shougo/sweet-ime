@@ -455,6 +455,63 @@ pub fn slider(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
     .inner
 }
 
+/// A check box drawn like [`toggle`]: an outlined box when off, and a box in
+/// the accent color with a check mark when on. Clicking the label toggles it.
+pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    const BOX: f32 = 18.0;
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        egui::TextStyle::Body.resolve(ui.style()),
+        ui.visuals().text_color(),
+    );
+    let gap = S;
+    let height = BOX.max(galley.size().y);
+    let size = Vec2::new(BOX + gap + galley.size().x, height);
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let time = animation_time(ui, response.id);
+    let t = ui.ctx().animate_bool_with_time(response.id, *on, time);
+    let accent = ui.visuals().selection.bg_fill;
+    let mut off_stroke = ui.visuals().widgets.inactive.fg_stroke.color;
+    if response.hovered() {
+        off_stroke = ui.visuals().text_color();
+    }
+    let box_rect =
+        egui::Rect::from_min_size(egui::pos2(rect.left(), rect.center().y - BOX / 2.0), Vec2::splat(BOX));
+    let painter = ui.painter();
+    let radius = CornerRadius::same(RADIUS_SMALL);
+    if t > 0.0 {
+        painter.rect_filled(box_rect, radius, accent.gamma_multiply(t));
+    }
+    if t < 1.0 {
+        painter.rect_stroke(
+            box_rect,
+            radius,
+            Stroke::new(1.0, off_stroke.gamma_multiply(1.0 - t)),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if t > 0.0 {
+        let ink = contrasting_ink(accent).gamma_multiply(t);
+        let c = box_rect.center();
+        let points = vec![
+            egui::pos2(c.x - 4.5, c.y + 0.5),
+            egui::pos2(c.x - 1.5, c.y + 3.5),
+            egui::pos2(c.x + 4.5, c.y - 3.5),
+        ];
+        painter.add(egui::Shape::line(points, Stroke::new(1.8, ink)));
+    }
+    let text_pos = egui::pos2(box_rect.right() + gap, rect.center().y - galley.size().y / 2.0);
+    painter.galley(text_pos, galley, ui.visuals().text_color());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
+    });
+    response
+}
+
 /// The fill of a chosen item on `surface`: a tint of the accent color that
 /// keeps the normal text color readable.
 fn chosen_fill(visuals: &egui::Visuals, surface: Color32) -> Color32 {

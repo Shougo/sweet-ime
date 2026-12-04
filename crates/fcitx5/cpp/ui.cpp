@@ -496,9 +496,13 @@ public:
         // Gaming mode uses its own border width; otherwise the normal border width.
         const double strokeWidth =
             theme_.gaming_mode ? theme_.gaming_border_width : theme_.border_width;
-        const double halfBorder = strokeWidth / 2.0;
-        roundedRectPath(cr, cardX + halfBorder, cardY + halfBorder, cardW - 2.0 * halfBorder,
-                        cardH - 2.0 * halfBorder, theme_.corner_radius);
+        // The line runs half its width inside the card's edge. Gaming mode
+        // drew its 1.8px line on the 1px border's path, 0.5px in, so keep it
+        // there at that width and move it in only for a wider line.
+        const double inset = theme_.gaming_mode ? std::max(0.5, strokeWidth / 2.0 - 0.4)
+                                                : strokeWidth / 2.0;
+        roundedRectPath(cr, cardX + inset, cardY + inset, cardW - 2.0 * inset,
+                        cardH - 2.0 * inset, theme_.corner_radius);
         if (theme_.gaming_mode) {
             const double sec =
                 std::chrono::duration<double>(now.time_since_epoch()).count();
