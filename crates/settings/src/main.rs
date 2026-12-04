@@ -796,30 +796,33 @@ impl eframe::App for App {
                                                     }
                                                 });
                                         } else {
-                                            self.theme_file_message =
-                                                Some(match paths::import_theme(&file, selection) {
-                                                    Ok(summary) => {
-                                                        // Take the imported settings into the window, so the
-                                                        // next save does not write the old values back.
-                                                        self.opts = paths::load_options();
-                                                        self.user_theme = paths::load_user_theme();
-                                                        match paths::load_saved_user_themes() {
-                                                            Ok(themes) => {
-                                                                self.saved_user_themes = themes;
-                                                                self.saved_user_themes_error = None;
-                                                            }
-                                                            Err(e) => {
-                                                                self.saved_user_themes_error =
-                                                                    Some(e.to_string());
-                                                            }
-                                                        }
-                                                        fcitx_theme::reload_sweetui();
-                                                        (import_message(summary), true)
+                                            // Reload even when the import failed part way, so that the window never
+                                            // writes back the values it had before.
+                                            let result = paths::import_theme(&file, selection);
+                                            self.opts = paths::load_options();
+                                            self.user_theme = paths::load_user_theme();
+                                            match paths::load_saved_user_themes() {
+                                                Ok(themes) => {
+                                                    self.saved_user_themes = themes;
+                                                    self.saved_user_themes_error = None;
+                                                }
+                                                Err(e) => {
+                                                    self.saved_user_themes_error = Some(e.to_string());
+                                                }
+                                            }
+                                            fcitx_theme::reload_sweetui();
+                                            self.theme_file_message = Some(match result {
+                                                Ok(summary) if selection.appearance => {
+                                                    // Apply the look to fcitx5 the same way the color theme gallery does,
+                                                    // so that classicui changes too.
+                                                    match fcitx_theme::apply(self.opts.theme, &self.user_theme) {
+                                                        Ok(()) => (format!("{} fcitx5 に反映しました。", import_message(summary)), true),
+                                                        Err(e) => (format!("読み込みましたが、fcitx5 に反映できませんでした: {e}"), false),
                                                     }
-                                                    Err(e) => {
-                                                        (format!("読み込めませんでした: {e}"), false)
-                                                    }
-                                                });
+                                                }
+                                                Ok(summary) => (import_message(summary), true),
+                                                Err(e) => (format!("読み込めませんでした: {e}"), false),
+                                            });
                                         }
                                     }
                                     Some(_) => {

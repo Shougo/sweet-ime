@@ -594,15 +594,28 @@ pub fn export_theme(
     path: &std::path::Path,
     selection: crate::theme_bundle::Selection,
 ) -> std::io::Result<()> {
-    let mut bundle = crate::theme_bundle::ThemeBundle {
-        display: Some(read_setting_or_default("config.txt", crate::Options::parse)?),
-        user_theme: Some(read_setting_or_default(
-            "user_theme.txt",
-            crate::UserTheme::parse,
-        )?),
-        presets: load_saved_user_themes()?,
+    // Read only the parts that are selected, so an unreadable part the user
+    // left out cannot block the export.
+    let bundle = crate::theme_bundle::ThemeBundle {
+        display: if selection.appearance {
+            Some(read_setting_or_default("config.txt", crate::Options::parse)?)
+        } else {
+            None
+        },
+        user_theme: if selection.appearance {
+            Some(read_setting_or_default(
+                "user_theme.txt",
+                crate::UserTheme::parse,
+            )?)
+        } else {
+            None
+        },
+        presets: if selection.presets {
+            load_saved_user_themes()?
+        } else {
+            Vec::new()
+        },
     };
-    bundle.keep_only(selection);
     let text = crate::theme_bundle::export_text(&bundle);
     if text.len() > crate::theme_bundle::MAX_BUNDLE_BYTES {
         return Err(std::io::Error::other("the theme is too large to export"));
