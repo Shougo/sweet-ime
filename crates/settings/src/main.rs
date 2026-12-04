@@ -220,16 +220,16 @@ struct App {
     #[cfg(not(target_os = "macos"))]
     user_theme_name: String,
     /// Path typed into the theme file card.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     theme_file: String,
     /// Result of the last export or import, shown under the card's buttons.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     theme_file_message: Option<(String, bool)>,
     /// Whether the export and import include the look (shape and user theme).
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     theme_file_appearance: bool,
     /// Whether the export and import include the saved presets.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     theme_file_presets: bool,
     #[cfg(not(target_os = "macos"))]
     font_picker: Option<font_picker::FontPicker>,
@@ -326,13 +326,13 @@ impl App {
             saved_user_themes_error,
             #[cfg(not(target_os = "macos"))]
             user_theme_name: String::new(),
-            #[cfg(target_os = "linux")]
+            #[cfg(not(target_os = "macos"))]
             theme_file: default_theme_file(),
-            #[cfg(target_os = "linux")]
+            #[cfg(not(target_os = "macos"))]
             theme_file_message: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(not(target_os = "macos"))]
             theme_file_appearance: true,
-            #[cfg(target_os = "linux")]
+            #[cfg(not(target_os = "macos"))]
             theme_file_presets: true,
             #[cfg(not(target_os = "macos"))]
             // Start listing the installed fonts before the page opens.
@@ -710,16 +710,21 @@ impl eframe::App for App {
                             self.saved_user_themes_error.as_deref(),
                             &mut self.user_theme_name,
                         );
-                        #[cfg(target_os = "linux")]
+                        #[cfg(not(target_os = "macos"))]
                         {
                             section_header(ui, "テーマファイル");
-                            ui.label(
-                                RichText::new(
-                                    "候補ウィンドウの形、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
-                                )
-                                .small()
-                                .weak(),
+                            // The candidate window's shape settings only draw on Linux.
+                            #[cfg(windows)]
+                            let (about, appearance_label) = (
+                                "テーマ、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
+                                "外観（テーマとユーザーテーマ）",
                             );
+                            #[cfg(not(windows))]
+                            let (about, appearance_label) = (
+                                "候補ウィンドウの形、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
+                                "外観（候補ウィンドウの形とユーザーテーマ）",
+                            );
+                            ui.label(RichText::new(about).small().weak());
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.theme_file)
                                     .hint_text("ファイルのパス")
@@ -731,10 +736,7 @@ impl eframe::App for App {
                             let mut import_typed = false;
                             let mut import_dialog = false;
                             ui.horizontal_wrapped(|ui| {
-                                ui.checkbox(
-                                    &mut self.theme_file_appearance,
-                                    "外観（候補ウィンドウの形とユーザーテーマ）",
-                                );
+                                ui.checkbox(&mut self.theme_file_appearance, appearance_label);
                                 ui.checkbox(&mut self.theme_file_presets, "保存したテーマ");
                             });
                             let selection = sweet_engine::theme_bundle::Selection {
@@ -810,8 +812,20 @@ impl eframe::App for App {
                                                     self.saved_user_themes_error = Some(e.to_string());
                                                 }
                                             }
+                                            #[cfg(not(windows))]
                                             fcitx_theme::reload_sweetui();
                                             self.theme_file_message = Some(match result {
+                                                // The input method reads the saved theme when an
+                                                // app gets focus, as after a theme change here.
+                                                #[cfg(windows)]
+                                                Ok(summary) if selection.appearance => (
+                                                    format!(
+                                                        "{} アプリを切り替えると反映されます。",
+                                                        import_message(summary)
+                                                    ),
+                                                    true,
+                                                ),
+                                                #[cfg(not(windows))]
                                                 Ok(summary) if selection.appearance => {
                                                     // Apply the look to fcitx5 the same way the color theme gallery does,
                                                     // so that classicui changes too.
@@ -1275,7 +1289,7 @@ impl App {
 }
 
 /// The save dialog for an exported theme, starting with `theme.txt`.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn theme_file_save_dialog() -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .set_title("テーマを書き出す")
@@ -1285,7 +1299,7 @@ fn theme_file_save_dialog() -> Option<std::path::PathBuf> {
 }
 
 /// The open dialog for a theme file to import.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn theme_file_open_dialog() -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .set_title("テーマを読み込む")
@@ -1294,7 +1308,7 @@ fn theme_file_open_dialog() -> Option<std::path::PathBuf> {
 }
 
 /// The message shown after an import, including how many presets were added or left out.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn import_message(summary: sweet_engine::theme_bundle::ImportSummary) -> String {
     match (summary.presets_added, summary.presets_skipped) {
         (0, 0) => "テーマを読み込みました。".to_string(),
@@ -1309,7 +1323,7 @@ fn import_message(summary: sweet_engine::theme_bundle::ImportSummary) -> String 
 }
 
 /// The default theme file path: `theme.txt` in the settings folder.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn default_theme_file() -> String {
     sweet_engine::paths::config_file()
         .and_then(|p| p.parent().map(|dir| dir.join("theme.txt")))
