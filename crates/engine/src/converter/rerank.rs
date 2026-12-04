@@ -20,6 +20,9 @@ pub trait Reranker: Send + Sync {
     fn repeated_homophones(&self) -> bool {
         false
     }
+    /// Frees memory kept only to speed up the next request, such as cached
+    /// prompt state. Called when the input method goes idle.
+    fn release_memory(&self) {}
     /// Returns the index of the best candidate, or `None` to keep the
     /// lattice order.
     fn choose(&self, reading: &str, left_context: &str, candidates: &[Conversion])
@@ -295,6 +298,15 @@ impl Converter {
     /// Whether a reranker is loaded at all (regardless of the switch).
     pub fn reranker_loaded(&self) -> bool {
         self.reranker.is_some()
+    }
+
+    /// Frees the reranker's caches while the input method is idle, such as
+    /// when the application loses focus. The next conversion is a little
+    /// slower while it rebuilds them.
+    pub fn release_memory(&self) {
+        if let Some(reranker) = &self.reranker {
+            reranker.release_memory();
+        }
     }
 
     /// Best conversion: lattice N-best refined by the reranker if present.
