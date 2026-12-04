@@ -1308,15 +1308,96 @@ impl Converter {
     fn split_phrases(&self, words: Vec<Word>) -> Vec<Word> {
         let mut out = Vec::with_capacity(words.len());
         for w in words {
-            match self.phrase_parts(&w) {
-                Some((head, tail)) => {
-                    out.push(head);
-                    out.push(tail);
-                }
-                None => out.push(w),
+            if let Some((head, tail)) = self.phrase_parts(&w) {
+                out.push(head);
+                out.push(tail);
+            } else if let Some(parts) = self.particle_phrase_parts(&w) {
+                out.extend(parts);
+            } else {
+                out.push(w);
             }
         }
         out
+    }
+
+    /// `w` as the words of the bunsetsu it spans, when the dictionary lists
+    /// a phrase with a particle inside as one word: 虫を退治 (a noun) is
+    /// 虫を|退治, and the title 風が吹いている is 風が|吹いている. The words
+    /// must spell `w` exactly, and every bunsetsu but the last must end in a
+    /// particle such as を or が, so compounds such as 思い出す stay whole.
+    fn particle_phrase_parts(&self, w: &Word) -> Option<Vec<Word>> {
+        // Kana-led words such as ながら, かける and はじめ only look like a
+        // particle and a word (な|がら, か|ける).
+        if w.learned || w.user || w.reading.chars().count() < 3 || !kanji_or_katakana(&w.surface) {
+            return None;
+        }
+        // The particle inside the phrase is written in kana.
+        if !w.surface.chars().skip(1).any(|c| matches!(c, 'ぁ'..='ゖ')) {
+            return None;
+        }
+        let mut lat = self.build_lattice(&w.reading, &[], &[]);
+        self.viterbi(&mut lat);
+        for (_, path) in self.nbest_paths(&lat, 64) {
+            if path.len() < 2 || lat.path_surface(&path) != w.surface {
+                continue;
+            }
+            let words = self.to_words(&lat, &w.reading, &path);
+            let segs = self.segment(words, &[]);
+            // Each bunsetsu but the last ends in a particle that joins a
+            // phrase (虫を, 風が, 昔の), and each after the first starts with
+            // a real word, not a kana fragment (叩きの|めす).
+            let ends_in_particle = |s: &Segment| {
+                s.words.last().is_some_and(|w| {
+                    matches!(
+                        w.surface.as_str(),
+                        "を" | "が"
+                            | "に"
+                            | "で"
+                            | "と"
+                            | "へ"
+                            | "から"
+                            | "より"
+                            | "の"
+                            | "は"
+                            | "も"
+                            | "まで"
+                            | "や"
+                    ) && self
+                        .dict
+                        .feature(w.lid)
+                        .is_some_and(|f| f.starts_with("助詞"))
+                })
+            };
+            let starts_with_word = |s: &Segment| {
+                s.words.first().is_some_and(|w| {
+                    kanji_or_katakana(&w.surface)
+                        || (self.dict.pos_class(w.lid) == PosClass::Content
+                            && self
+                                .dict
+                                .feature(w.lid)
+                                .is_some_and(|f| f.starts_with("動詞") || f.starts_with("形容詞")))
+                })
+            };
+            // の joins a noun of two or more characters: 最悪の|事態, but
+            // not 叩きの|めす (召す), and 男の子 and 目の前 stay words.
+            let no_before_noun = segs.windows(2).all(|pair| {
+                pair[0].words.last().is_none_or(|w| w.surface != "の")
+                    || pair[1].words.first().is_some_and(|w| {
+                        self.dict.pos_class(w.lid) == PosClass::Noun
+                            && w.surface.chars().nth(1).is_some()
+                    })
+            });
+            if segs.len() >= 2
+                && segs[..segs.len() - 1].iter().all(ends_in_particle)
+                && segs[1..].iter().all(starts_with_word)
+                && no_before_noun
+            {
+                return Some(segs.into_iter().flat_map(|s| s.words).collect());
+            }
+            // The best split that spells the phrase decides.
+            return None;
+        }
+        None
     }
 
     /// `w` as a word that modifies the next and the word it modifies, when
@@ -1832,6 +1913,14 @@ impl Converter {
             .collect();
         candidates.extend(missing);
     }
+}
+
+/// Whether `s` starts with a kanji or katakana, as a content word written
+/// out does; particles and word endings are hiragana.
+fn kanji_or_katakana(s: &str) -> bool {
+    s.chars()
+        .next()
+        .is_some_and(|c| matches!(c, '一'..='鿿' | '々' | 'ァ'..='ヺ'))
 }
 
 /// Writes a ー typed after English letters or digits as a hyphen, which

@@ -14,12 +14,13 @@ use sweet_engine::{Converter, Dictionary, romaji};
 
 mod ajimee;
 mod audit;
+mod bunsetsu;
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
         bail!(
-            "usage: sweet-cli <dict> (repl | eval <tsv> | eval-ajimee <json> | dump-lattice [path] | bench | audit [readings])"
+            "usage: sweet-cli <dict> (repl | eval <tsv> | eval-ajimee <json> | dump-lattice [path] | bench | audit [readings] | eval-bunsetsu <tsv> | dump-bunsetsu <file>)"
         );
     }
     // `eval` reads reports.tsv, which macOS and Linux encrypt with a key in
@@ -110,6 +111,18 @@ fn main() -> Result<()> {
                 bail!("usage: sweet-cli <dict> eval-ajimee <evaluation_items.json>");
             };
             ajimee::eval(&conv, path)
+        }
+        "eval-bunsetsu" => {
+            let Some(path) = args.get(3) else {
+                bail!("usage: sweet-cli <dict> eval-bunsetsu <tsv>");
+            };
+            bunsetsu::eval(&conv, path)
+        }
+        "dump-bunsetsu" => {
+            let Some(path) = args.get(3) else {
+                bail!("usage: sweet-cli <dict> dump-bunsetsu <file>");
+            };
+            bunsetsu::dump(&conv, path)
         }
         "dump-lattice" => dump_lattice(&conv, args.get(3).map(String::as_str)),
         "bench" => bench(&conv),
