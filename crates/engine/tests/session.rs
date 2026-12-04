@@ -2795,3 +2795,19 @@ fn backspace_reopens_a_commit_with_letters_left_between_kana() {
     assert!(s.handle(&c, Key::Enter));
     assert!(!s.backspace_reopens());
 }
+
+#[test]
+fn suggestions_never_hold_only_the_hiragana_reading() {
+    let Some(c) = converter() else { return };
+    // Typing a sentence quickly switched the list between predictions and the
+    // bare reading on every key, resizing and moving the window each time.
+    let mut s = Session::new();
+    for ch in "saigensurukanatoomottarasaigensitanodesaigensimasita".chars() {
+        s.handle(&c, Key::Char(ch));
+        if let Some(list) = s.candidates() {
+            let only_kana = list.items.len() == 1
+                && list.items[0].chars().all(|c| matches!(c, 'ぁ'..='ゖ' | 'ー'));
+            assert!(!only_kana, "{:?} after {ch}", list.items);
+        }
+    }
+}

@@ -56,8 +56,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT,
     GWL_EXSTYLE, GWLP_HWNDPARENT, GWLP_USERDATA, GetAncestor, GetWindowLongPtrW, GetWindowLongW,
     HTTRANSPARENT, HWND_TOPMOST, IDC_ARROW, KillTimer, LWA_ALPHA, LoadCursorW, MA_NOACTIVATE,
-    PostMessageW, RegisterClassExW, SW_HIDE, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowLongW,
+    PostMessageW, RegisterClassExW, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowLongW,
     SetWindowPos, ShowWindow, ULW_ALPHA, ULW_OPAQUE, UpdateLayeredWindow, WM_APP, WM_LBUTTONUP, WM_NCDESTROY,
     WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
@@ -492,6 +492,12 @@ impl State {
     /// Whether the visible window is not yet placed at its target size: the
     /// resize ended between sampling and applying it, or Windows did not
     /// apply the last placement.
+    /// Whether the window shows a bitmap through UpdateLayeredWindow rather
+    /// than drawing to itself.
+    fn layered_bitmap(&self) -> bool {
+        self.bitmap_popup || self.per_pixel_alpha
+    }
+
     fn pending_size(&self) -> bool {
         let target_w = (self.size_to.0 * self.scale).round().max(1.0) as i32;
         let target_h = (self.size_to.1 * self.scale).round().max(1.0) as i32;
@@ -1204,16 +1210,35 @@ impl CandidateWindow {
                 let _ = SetLayeredWindowAttributes(self.hwnd, COLORREF(0), alpha, LWA_ALPHA);
                 with_state(self.hwnd, |st| st.layered_alpha = Some(alpha));
             }
+            let layered_bitmap = with_state(self.hwnd, |st| st.layered_bitmap()).unwrap_or(false);
+            let mut drawn = false;
             if moved {
-                let placed = SetWindowPos(
-                    self.hwnd,
-                    Some(HWND_TOPMOST),
-                    x,
-                    y,
-                    w,
-                    h,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
+                // A bitmap window moves and resizes with its new drawing in
+                // one update, so it never shows the new size with the old
+                // drawing (black where it grew); then it only comes to the top.
+                drawn = layered_bitmap
+                    && matches!(with_state(self.hwnd, |st| render(self.hwnd, st)), Some(Ok(())));
+                let placed = if drawn {
+                    SetWindowPos(
+                        self.hwnd,
+                        Some(HWND_TOPMOST),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+                    )
+                } else {
+                    SetWindowPos(
+                        self.hwnd,
+                        Some(HWND_TOPMOST),
+                        x,
+                        y,
+                        w,
+                        h,
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )
+                };
                 crate::debug_log!(
                     "candidate window: show at ({x}, {y}) {w}x{h}, anchor {}, was visible {was_visible}, bitmap {bitmap_popup}, per-pixel alpha {per_pixel_alpha}, result {placed:?}, visible {}",
                     crate::rect_text(anchor),
@@ -1236,7 +1261,13 @@ impl CandidateWindow {
             if with_state(self.hwnd, |st| st.animating() || st.pending_size()).unwrap_or(true) {
                 SetTimer(Some(self.hwnd), TIMER_ID, 8, None);
             }
-            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            if layered_bitmap && !moved {
+                // Draw the new contents now rather than waiting for WM_PAINT.
+                drawn = matches!(with_state(self.hwnd, |st| render(self.hwnd, st)), Some(Ok(())));
+            }
+            if !drawn {
+                let _ = InvalidateRect(Some(self.hwnd), None, false);
+            }
         }
     }
 
@@ -1539,12 +1570,16 @@ impl LayeredBitmap {
     }
 
     pub(crate) fn present(&self, hwnd: HWND, alpha: u8, per_pixel_alpha: bool) -> Result<()> {
-        self.present_size(hwnd, self.size, alpha, per_pixel_alpha)
+        self.present_size(hwnd, None, self.size, alpha, per_pixel_alpha)
     }
 
+    /// Shows the bitmap as the window's content. With `pos`, the window
+    /// also moves and resizes in the same update, so no frame shows the
+    /// new size with the old content.
     pub(crate) fn present_size(
         &self,
         hwnd: HWND,
+        pos: Option<POINT>,
         size: D2D_SIZE_U,
         alpha: u8,
         per_pixel_alpha: bool,
@@ -1568,7 +1603,7 @@ impl LayeredBitmap {
                 UpdateLayeredWindow(
                     hwnd,
                     None,
-                    None,
+                    pos.as_ref().map(|p| p as *const POINT),
                     Some(&size),
                     Some(self.dc),
                     Some(&POINT::default()),
@@ -1580,7 +1615,7 @@ impl LayeredBitmap {
                 UpdateLayeredWindow(
                     hwnd,
                     None,
-                    None,
+                    pos.as_ref().map(|p| p as *const POINT),
                     Some(&size),
                     Some(self.dc),
                     Some(&POINT::default()),
@@ -1605,8 +1640,14 @@ impl Drop for LayeredBitmap {
 
 fn render(hwnd: HWND, st: &mut State) -> Result<()> {
     unsafe {
+        // A bitmap window takes its place and size from the update that
+        // shows the drawing, so draw at the size it is about to have.
+        let frame = st.layered_bitmap().then_some(st.last_rect).flatten();
         let mut rc = RECT::default();
-        windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut rc)?;
+        match frame {
+            Some((_, _, w, h)) => rc = RECT { left: 0, top: 0, right: w, bottom: h },
+            None => windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut rc)?,
+        }
         let size = D2D_SIZE_U {
             width: (rc.right - rc.left) as u32,
             height: (rc.bottom - rc.top) as u32,
@@ -1632,7 +1673,7 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
                 },
                 ..Default::default()
             };
-            st.target = Some(if st.bitmap_popup || st.per_pixel_alpha {
+            st.target = Some(if st.layered_bitmap() {
                 props.r#type = D2D1_RENDER_TARGET_TYPE_SOFTWARE;
                 props.pixelFormat.alphaMode = if st.per_pixel_alpha {
                     D2D1_ALPHA_MODE_PREMULTIPLIED
@@ -1855,7 +1896,8 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
         };
         let alpha = (255.0 * opacity * st.fade_factor()).round() as u8;
         if let Some(RenderBackend::Bitmap(_, bitmap)) = &st.target {
-            bitmap.present_size(hwnd, size, alpha, st.per_pixel_alpha)?;
+            let pos = frame.map(|(x, y, _, _)| POINT { x, y });
+            bitmap.present_size(hwnd, pos, size, alpha, st.per_pixel_alpha)?;
             st.layered_alpha = None;
         } else if st.layered_alpha != Some(alpha) {
             let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
@@ -1993,7 +2035,9 @@ unsafe fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) ->
                     }
                 })
                 .flatten();
-                if let Some((x, y, w, h)) = resize_rect {
+                let layered_bitmap = with_state(hwnd, |st| st.layered_bitmap()).unwrap_or(false);
+                // A bitmap window moves with its drawing in render below.
+                if let Some((x, y, w, h)) = resize_rect.filter(|_| !layered_bitmap) {
                     let placed = SetWindowPos(
                         hwnd,
                         None,
@@ -2005,7 +2049,6 @@ unsafe fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) ->
                     );
                     let rect = (x, y, w, h);
                     with_state(hwnd, |st| st.placed_rect = placed.is_ok().then_some(rect));
-                    position_backdrop(hwnd, (x, y, w, h));
                 }
                 let animating = with_state(hwnd, |st| {
                     (st.visible || st.fading_out.is_some()) && (st.animating() || st.pending_size())
@@ -2014,7 +2057,15 @@ unsafe fn wndproc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) ->
                 if !animating {
                     let _ = KillTimer(Some(hwnd), TIMER_ID);
                 }
-                with_state(hwnd, |st| render(hwnd, st));
+                let drawn = with_state(hwnd, |st| render(hwnd, st));
+                if let Some(rect) = resize_rect {
+                    if layered_bitmap {
+                        let placed = matches!(drawn, Some(Ok(())));
+                        with_state(hwnd, |st| st.placed_rect = placed.then_some(rect));
+                    }
+                    // Behind the drawn list, so the backdrop never shows alone.
+                    position_backdrop(hwnd, rect);
+                }
                 LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),

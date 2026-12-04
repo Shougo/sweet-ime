@@ -450,11 +450,8 @@ fn refresh_candidates_with(
         // when it has: keep a showing list where it is and look again
         // shortly, then fall back to where the list was last shown.
         if st.window.is_none() {
-            st.window = make_window(
-                this,
-                Some(unsafe { GetFocus() }).filter(|h| !h.is_invalid()),
-                st.bitmap_candidates,
-            );
+            st.window =
+                make_window(this, Some(unsafe { GetFocus() }).filter(|h| !h.is_invalid()));
         }
         if let Some(w) = &st.window {
             st.relayout_tries += 1;
@@ -474,7 +471,7 @@ fn refresh_candidates_with(
     st.relayout_tries = 0;
     let owner = owner.or_else(|| Some(unsafe { GetFocus() }).filter(|h| !h.is_invalid()));
     if st.window.is_none() {
-        st.window = make_window(this, owner, st.bitmap_candidates);
+        st.window = make_window(this, owner);
     }
     if let Some(w) = &st.window {
         if let Some(owner) = owner {
