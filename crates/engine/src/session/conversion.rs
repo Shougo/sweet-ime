@@ -95,9 +95,54 @@ impl Session {
             v.extend(special::date_candidates(reading, special::DateTime::now()));
         }
         if self.options.emoji {
+            v.extend(special::emoji_shortcode(reading).map(str::to_owned));
             v.extend(special::emoji_candidates(reading));
         }
         v
+    }
+
+    /// Converts a reading with emoji shortcodes in it (ほげ:hugs:ふが): each
+    /// shortcode is a segment of its own with the emoji first, and the text
+    /// between them is converted as usual.
+    fn shortcode_segments(
+        conv: &Converter,
+        kana: &str,
+        spans: &[(usize, usize, &'static str)],
+        mut left: String,
+    ) -> Vec<SegState> {
+        let mut segs = Vec::new();
+        let convert = |part: &str, left: &mut String, segs: &mut Vec<SegState>| {
+            let result = conv.convert_best(part, &[], left);
+            let bunsetsu = result.first().map(|best| Conversion {
+                segments: conv.bunsetsu(best),
+                cost: best.cost,
+            });
+            for seg in segs_from(bunsetsu.as_ref(), part) {
+                left.push_str(&seg.cands[0]);
+                segs.push(seg);
+            }
+        };
+        let mut done = 0;
+        for &(start, end, emoji) in spans {
+            if done < start {
+                convert(&kana[done..start], &mut left, &mut segs);
+            }
+            let reading = &kana[start..end];
+            segs.push(SegState {
+                reading: reading.to_owned(),
+                cands: vec![emoji.to_owned(), reading.to_owned()],
+                expanded: false,
+                selected: 0,
+                predicted: false,
+                cloud: 0..0,
+            });
+            left.push_str(emoji);
+            done = end;
+        }
+        if done < kana.len() {
+            convert(&kana[done..], &mut left, &mut segs);
+        }
+        segs
     }
 
     pub(super) fn start_conversion(&mut self, conv: &Converter) {
@@ -120,6 +165,21 @@ impl Session {
                 });
                 return;
             }
+        }
+        let shortcodes = if self.options.emoji {
+            special::emoji_shortcode_spans(&kana)
+        } else {
+            Vec::new()
+        };
+        if !shortcodes.is_empty() {
+            let segs = Self::shortcode_segments(conv, &kana, &shortcodes, self.left_context.clone());
+            self.conv = Some(Converting {
+                segs,
+                focus: 0,
+                window: false,
+                corrected: false,
+            });
+            return;
         }
         if let Some(candidates) = self.comp.bundled_candidates(&kana) {
             self.conv = Some(Converting {
@@ -377,12 +437,24 @@ impl Session {
         if new_len as isize == cur_chars {
             return;
         }
-        let end = start
+        let mut end = start
             + kana[start..]
                 .char_indices()
                 .nth(new_len)
                 .map(|(i, _)| i)
                 .unwrap_or(kana.len() - start);
+        // A boundary never splits an emoji shortcode: it moves past the
+        // shortcode when extending and before it when shrinking.
+        if self.options.emoji
+            && let Some(&(s, e, _)) = special::emoji_shortcode_spans(&kana)
+                .iter()
+                .find(|&&(s, e, _)| s < end && end < e)
+        {
+            end = if delta > 0 || s <= start { e } else { s };
+        }
+        if end - start == cur.len() {
+            return;
+        }
         if end < kana.len() {
             bounds.push(end);
         }
@@ -393,6 +465,26 @@ impl Session {
         for (i, o) in old.segs.into_iter().enumerate().take(focus) {
             if i < segs.len() && segs[i].reading == o.reading {
                 segs[i] = o;
+            }
+        }
+        if self.options.emoji {
+            // Emoji shortcodes stay segments of their own after the focused
+            // one, and a focused segment that is one shows the emoji first.
+            let after = (focus + 1).min(segs.len());
+            let rest: String = segs[after..].iter().map(|s| s.reading.as_str()).collect();
+            let spans = special::emoji_shortcode_spans(&rest);
+            if !spans.is_empty() {
+                segs.truncate(after);
+                let mut left = self.left_context.clone();
+                for s in &segs {
+                    left.push_str(&s.cands[s.selected]);
+                }
+                segs.extend(Self::shortcode_segments(conv, &rest, &spans, left));
+            }
+            if let Some(s) = segs.get_mut(focus)
+                && let Some(emoji) = special::emoji_shortcode(&s.reading)
+            {
+                s.cands = vec![emoji.to_owned(), s.reading.clone()];
             }
         }
         self.conv = Some(Converting {

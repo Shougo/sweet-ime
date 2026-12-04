@@ -666,6 +666,7 @@ public final class SettingsActivity extends Activity {
             {"プログラム", "MIT License"},
             {"変換辞書", "Mozc OSS 辞書(IPAdic・沖縄辞書を含む)と SudachiDict (Works Applications Co., Ltd.、Apache License 2.0) から作成。"},
             {"英単語リスト", "SCOWL / ESDB(Kevin Atkinson)から作成。"},
+            {"絵文字の名前", "gemoji(GitHub, Inc.)と emoji-data(Cal Henderson)から作成。MIT License。"},
             {"AI モデル(別途ダウンロード)", "zenz(作者: Miwa Keita)と、zenz を追加学習した sweet-zenz。どちらも CC BY-SA 4.0。アプリには含まれていません。"},
         }) {
             TextView h = text(l[0], 15, theme.text);

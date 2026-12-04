@@ -338,6 +338,77 @@ pub fn emoji_candidates(reading: &str) -> Vec<String> {
         .collect()
 }
 
+const EMOJI_SHORTCODES: &str = include_str!("emoji_shortcodes.tsv");
+
+fn shortcode_table() -> &'static std::collections::HashMap<&'static str, &'static str> {
+    static TABLE: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        EMOJI_SHORTCODES
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split_once('\t'))
+            .collect()
+    })
+}
+
+/// Whether `c` can be part of an emoji shortcode name (`hugging_face`, `+1`).
+pub fn is_shortcode_char(c: char) -> bool {
+    matches!(c, 'a'..='z' | '0'..='9' | '_' | '+' | '-')
+}
+
+/// The emoji for a whole shortcode reading (`:hugging_face:` -> 🤗).
+pub fn emoji_shortcode(reading: &str) -> Option<&'static str> {
+    let name = reading.strip_prefix(':')?.strip_suffix(':')?;
+    shortcode_table().get(name).copied()
+}
+
+/// Finds the shortcodes in `text`: the closed `:name:` spans (start, end)
+/// and the start of an unfinished one at the end. A `:` starts a shortcode
+/// at the beginning, after Japanese text or a space, or right after another
+/// shortcode, so a time (10:30) or a URL (https:) never does.
+fn scan_shortcodes(text: &str) -> (Vec<(usize, usize)>, Option<usize>) {
+    let mut closed = Vec::new();
+    let mut open: Option<usize> = None;
+    let mut prev: Option<char> = None;
+    let mut after_close = false;
+    for (i, c) in text.char_indices() {
+        if c == ':' && open.is_some_and(|start| i > start + 1) {
+            closed.push((open.take().unwrap_or(i), i + 1));
+            after_close = true;
+            prev = Some(c);
+            continue;
+        }
+        let opens = c == ':'
+            && (open.is_some()
+                || after_close
+                || prev.is_none_or(|p| !p.is_ascii() || p.is_ascii_whitespace()));
+        if opens {
+            open = Some(i);
+        } else if !is_shortcode_char(c) {
+            open = None;
+        }
+        after_close = false;
+        prev = Some(c);
+    }
+    (closed, open)
+}
+
+/// The known emoji shortcodes in `text`, as (start, end, emoji).
+pub fn emoji_shortcode_spans(text: &str) -> Vec<(usize, usize, &'static str)> {
+    scan_shortcodes(text)
+        .0
+        .into_iter()
+        .filter_map(|(start, end)| emoji_shortcode(&text[start..end]).map(|emoji| (start, end, emoji)))
+        .collect()
+}
+
+/// Where the `:` of an unfinished shortcode at the end of `text` is
+/// (`ほげ:hugging_f`).
+pub fn open_shortcode(text: &str) -> Option<usize> {
+    scan_shortcodes(text).1
+}
+
 /// The value of an arithmetic expression typed as kana input ending in
 /// `=` ("123・456=" from 123/456=), as candidates: the value, then the
 /// expression with it.
@@ -485,6 +556,32 @@ mod tests {
         assert!(emoji_candidates("えがお").contains(&"😊".to_string()));
         assert!(!emoji_candidates("かお").is_empty());
         assert!(emoji_candidates("ねこぜ").is_empty());
+    }
+
+    #[test]
+    fn emoji_shortcodes_are_found_in_text() {
+        assert_eq!(emoji_shortcode(":hugging_face:"), Some("🤗"));
+        assert_eq!(emoji_shortcode(":+1:"), Some("👍"));
+        assert_eq!(emoji_shortcode(":not_an_emoji:"), None);
+        assert_eq!(emoji_shortcode("hugs"), None);
+
+        let text = "ほげ:hugs:ふが:smile::tada:";
+        let spans: Vec<_> = emoji_shortcode_spans(text)
+            .into_iter()
+            .map(|(s, e, emoji)| (&text[s..e], emoji))
+            .collect();
+        assert_eq!(spans, [(":hugs:", "🤗"), (":smile:", "😄"), (":tada:", "🎉")]);
+        // A time, a URL or a word before the colon is not a shortcode.
+        assert!(emoji_shortcode_spans("10:30:smile:").is_empty());
+        assert!(emoji_shortcode_spans("https:smile:").is_empty());
+
+        assert_eq!(open_shortcode(":hug"), Some(0));
+        assert_eq!(open_shortcode("ほげ:hugging_f"), Some("ほげ".len()));
+        assert_eq!(open_shortcode("ほげ:hugs:"), None);
+        assert_eq!(open_shortcode(":hugs::ta"), Some(6));
+        assert_eq!(open_shortcode("ほげ:"), Some("ほげ".len()));
+        assert_eq!(open_shortcode("10:3"), None);
+        assert_eq!(open_shortcode(":hug。"), None);
     }
 
     #[test]

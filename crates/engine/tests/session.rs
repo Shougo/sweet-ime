@@ -2820,3 +2820,142 @@ fn suggestions_never_hold_only_the_hiragana_reading() {
         }
     }
 }
+
+#[test]
+fn emoji_shortcodes_stay_ascii_and_convert_as_one_segment() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    type_str(&mut s, &c, "hogehoge:hugging_face:fugafuga");
+    assert_eq!(s.preedit().text, "ほげほげ:hugging_face:ふがふが");
+    assert!(s.handle(&c, Key::Space));
+    let text = s.preedit().text;
+    assert!(text.contains("🤗") && !text.contains("hugging"), "{text}");
+    assert!(s.handle(&c, Key::Enter));
+    let commit = s.take_commit();
+    assert!(commit.contains("🤗") && !commit.contains("hugging"), "{commit}");
+
+    // The shortcode is a segment of its own, with the name as the next candidate.
+    type_str(&mut s, &c, "hogehoge:hugging_face:fugafuga");
+    assert!(s.handle(&c, Key::Space));
+    let focused = |s: &Session| {
+        let p = s.preedit();
+        p.spans
+            .iter()
+            .find(|&&(_, _, attr)| attr == SpanAttr::Focused)
+            .map(|&(a, b, _)| p.text[a..b].to_string())
+    };
+    for _ in 0..8 {
+        if focused(&s).as_deref() == Some("🤗") {
+            break;
+        }
+        assert!(s.handle(&c, Key::Right));
+    }
+    assert_eq!(focused(&s).as_deref(), Some("🤗"), "{}", s.preedit().text);
+    assert!(s.handle(&c, Key::Down));
+    let list = s.candidates().unwrap();
+    assert_eq!(list.items[0], "🤗");
+    assert_eq!(list.items[1], ":hugging_face:");
+}
+
+#[test]
+fn unfinished_emoji_shortcodes_go_back_to_romaji() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    type_str(&mut s, &c, "tyuui:tyuui");
+    assert_eq!(s.preedit().text, "ちゅうい:tyuui");
+    assert!(s.handle(&c, Key::Enter));
+    assert_eq!(s.take_commit(), "ちゅうい:ちゅうい");
+
+    // A key that cannot be in a name ends it as romaji too.
+    type_str(&mut s, &c, "a:sore.");
+    assert_eq!(s.preedit().text, "あ:それ。");
+    s.commit_all(Some(&c));
+    s.take_commit();
+
+    // A time keeps its romaji after the colon.
+    type_str(&mut s, &c, "10:30ni");
+    assert_eq!(s.preedit().text, "10:30に");
+}
+
+#[test]
+fn emoji_shortcodes_are_left_alone_without_emoji_candidates() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    s.options.emoji = false;
+    type_str(&mut s, &c, "a:smile:");
+    assert!(!s.preedit().text.contains("smile"), "{}", s.preedit().text);
+}
+
+#[test]
+fn enter_commits_an_emoji_shortcode_as_typed_with_live_conversion() {
+    let Some(c) = converter() else { return };
+    let mut s = Session::new();
+    type_str(&mut s, &c, "hoge:smile:");
+    assert!(s.handle(&c, Key::Enter));
+    let commit = s.take_commit();
+    assert!(commit.ends_with(":smile:"), "{commit}");
+    // Space still gives the emoji.
+    type_str(&mut s, &c, "hoge:smile:");
+    assert!(s.handle(&c, Key::Space));
+    assert!(s.preedit().text.ends_with("😄"), "{}", s.preedit().text);
+}
+
+#[test]
+fn symbol_keys_type_emoji_shortcodes() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    type_str(&mut s, &c, "a");
+    assert!(s.handle_symbol(&c, ':'));
+    type_str(&mut s, &c, "e");
+    assert!(s.handle_symbol(&c, '-'));
+    type_str(&mut s, &c, "mail");
+    assert!(s.handle_symbol(&c, ':'));
+    assert_eq!(s.preedit().text, "あ:e-mail:");
+    // Outside a shortcode the symbol keys work as before.
+    assert!(!s.handle_symbol(&c, '-'));
+}
+
+#[test]
+fn resizing_segments_keeps_emoji_shortcodes() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    type_str(&mut s, &c, "kyouha:smile:tenki");
+    assert!(s.handle(&c, Key::Space));
+    assert!(s.preedit().text.contains("😄"), "{}", s.preedit().text);
+    assert!(s.handle(&c, Key::ShrinkSegment));
+    assert!(s.preedit().text.contains("😄"), "{}", s.preedit().text);
+    // Extending into the shortcode takes all of it, never part of it.
+    for _ in 0..3 {
+        assert!(s.handle(&c, Key::ExtendSegment));
+        assert!(s.preedit().text.contains("😄") || s.preedit().text.contains(":smile:"), "{}", s.preedit().text);
+        assert!(!s.preedit().text.contains(":smi") || s.preedit().text.contains(":smile:"), "{}", s.preedit().text);
+    }
+    s.reset();
+    type_str(&mut s, &c, "kyouha:smile:tenki");
+    assert!(s.handle(&c, Key::Space));
+    assert!(s.handle(&c, Key::ExtendSegment));
+    assert!(s.handle(&c, Key::Enter));
+    let commit = s.take_commit();
+    assert!(commit.contains("😄") || commit.contains(":smile:"), "{commit}");
+    assert!(!commit.contains(":smi") || commit.contains(":smile:"), "{commit}");
+
+    // A shortcode on its own: resizing it still shows the emoji first.
+    type_str(&mut s, &c, ":smile:");
+    assert!(s.handle(&c, Key::Space));
+    assert_eq!(s.preedit().text, "😄");
+    assert!(s.handle(&c, Key::ShrinkSegment));
+    assert!(s.handle(&c, Key::ExtendSegment));
+    assert_eq!(s.preedit().text, "😄");
+}
+
+#[test]
+fn a_colon_alone_starts_an_emoji_shortcode_from_a_symbol_key() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    assert!(s.handle_symbol(&c, ':'));
+    type_str(&mut s, &c, "smile");
+    assert!(s.handle_symbol(&c, ':'));
+    assert_eq!(s.preedit().text, ":smile:");
+    assert!(s.handle(&c, Key::Space));
+    assert_eq!(s.preedit().text, "😄");
+}
