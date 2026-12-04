@@ -105,13 +105,12 @@ impl Session {
     /// shortcode is a segment of its own with the emoji first, and the text
     /// between them is converted as usual.
     fn shortcode_segments(
-        &self,
         conv: &Converter,
         kana: &str,
         spans: &[(usize, usize, &'static str)],
+        mut left: String,
     ) -> Vec<SegState> {
         let mut segs = Vec::new();
-        let mut left = self.left_context.clone();
         let convert = |part: &str, left: &mut String, segs: &mut Vec<SegState>| {
             let result = conv.convert_best(part, &[], left);
             let bunsetsu = result.first().map(|best| Conversion {
@@ -173,7 +172,7 @@ impl Session {
             Vec::new()
         };
         if !shortcodes.is_empty() {
-            let segs = self.shortcode_segments(conv, &kana, &shortcodes);
+            let segs = Self::shortcode_segments(conv, &kana, &shortcodes, self.left_context.clone());
             self.conv = Some(Converting {
                 segs,
                 focus: 0,
@@ -438,12 +437,24 @@ impl Session {
         if new_len as isize == cur_chars {
             return;
         }
-        let end = start
+        let mut end = start
             + kana[start..]
                 .char_indices()
                 .nth(new_len)
                 .map(|(i, _)| i)
                 .unwrap_or(kana.len() - start);
+        // A boundary never splits an emoji shortcode: it moves past the
+        // shortcode when extending and before it when shrinking.
+        if self.options.emoji
+            && let Some(&(s, e, _)) = special::emoji_shortcode_spans(&kana)
+                .iter()
+                .find(|&&(s, e, _)| s < end && end < e)
+        {
+            end = if delta > 0 || s <= start { e } else { s };
+        }
+        if end - start == cur.len() {
+            return;
+        }
         if end < kana.len() {
             bounds.push(end);
         }
@@ -464,7 +475,11 @@ impl Session {
             let spans = special::emoji_shortcode_spans(&rest);
             if !spans.is_empty() {
                 segs.truncate(after);
-                segs.extend(self.shortcode_segments(conv, &rest, &spans));
+                let mut left = self.left_context.clone();
+                for s in &segs {
+                    left.push_str(&s.cands[s.selected]);
+                }
+                segs.extend(Self::shortcode_segments(conv, &rest, &spans, left));
             }
             if let Some(s) = segs.get_mut(focus)
                 && let Some(emoji) = special::emoji_shortcode(&s.reading)

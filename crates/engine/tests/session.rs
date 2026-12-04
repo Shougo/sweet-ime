@@ -2924,11 +2924,20 @@ fn resizing_segments_keeps_emoji_shortcodes() {
     assert!(s.preedit().text.contains("😄"), "{}", s.preedit().text);
     assert!(s.handle(&c, Key::ShrinkSegment));
     assert!(s.preedit().text.contains("😄"), "{}", s.preedit().text);
-    assert!(s.handle(&c, Key::ExtendSegment));
+    // Extending into the shortcode takes all of it, never part of it.
+    for _ in 0..3 {
+        assert!(s.handle(&c, Key::ExtendSegment));
+        assert!(s.preedit().text.contains("😄") || s.preedit().text.contains(":smile:"), "{}", s.preedit().text);
+        assert!(!s.preedit().text.contains(":smi") || s.preedit().text.contains(":smile:"), "{}", s.preedit().text);
+    }
+    s.reset();
+    type_str(&mut s, &c, "kyouha:smile:tenki");
+    assert!(s.handle(&c, Key::Space));
     assert!(s.handle(&c, Key::ExtendSegment));
     assert!(s.handle(&c, Key::Enter));
     let commit = s.take_commit();
     assert!(commit.contains("😄") || commit.contains(":smile:"), "{commit}");
+    assert!(!commit.contains(":smi") || commit.contains(":smile:"), "{commit}");
 
     // A shortcode on its own: resizing it still shows the emoji first.
     type_str(&mut s, &c, ":smile:");

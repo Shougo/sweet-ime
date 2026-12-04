@@ -970,7 +970,7 @@ public final class SweetIme extends InputMethodService implements KeyboardView.L
         cancelCloud();
         finishEnter(pendingEnter, null);
         // A colon can also start an emoji shortcode (:smile:) before anything is typed.
-        boolean shortcode = !composing && ":".equals(text);
+        boolean shortcode = !english && !composing && ":".equals(text) && engine();
         if (!english && (composing || shortcode) && ctx != 0 && text.length() == 1) {
             if (!composing) {
                 String before = textBeforeCursor();
