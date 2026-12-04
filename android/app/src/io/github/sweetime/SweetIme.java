@@ -969,7 +969,13 @@ public final class SweetIme extends InputMethodService implements KeyboardView.L
     public void onSymbol(String text) {
         cancelCloud();
         finishEnter(pendingEnter, null);
-        if (!english && composing && ctx != 0 && text.length() == 1) {
+        // A colon can also start an emoji shortcode (:smile:) before anything is typed.
+        boolean shortcode = !composing && ":".equals(text);
+        if (!english && (composing || shortcode) && ctx != 0 && text.length() == 1) {
+            if (!composing) {
+                String before = textBeforeCursor();
+                Native.setLeftContext(ctx, before != null ? before : "");
+            }
             String snapshot = Native.symbol(ctx, text.charAt(0));
             if (snapshot != null) {
                 apply(snapshot);

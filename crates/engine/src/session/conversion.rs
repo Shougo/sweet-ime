@@ -456,6 +456,22 @@ impl Session {
                 segs[i] = o;
             }
         }
+        if self.options.emoji {
+            // Emoji shortcodes stay segments of their own after the focused
+            // one, and a focused segment that is one shows the emoji first.
+            let after = (focus + 1).min(segs.len());
+            let rest: String = segs[after..].iter().map(|s| s.reading.as_str()).collect();
+            let spans = special::emoji_shortcode_spans(&rest);
+            if !spans.is_empty() {
+                segs.truncate(after);
+                segs.extend(self.shortcode_segments(conv, &rest, &spans));
+            }
+            if let Some(s) = segs.get_mut(focus)
+                && let Some(emoji) = special::emoji_shortcode(&s.reading)
+            {
+                s.cands = vec![emoji.to_owned(), s.reading.clone()];
+            }
+        }
         self.conv = Some(Converting {
             segs,
             focus,

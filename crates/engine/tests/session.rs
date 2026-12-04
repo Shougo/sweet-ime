@@ -2914,3 +2914,39 @@ fn symbol_keys_type_emoji_shortcodes() {
     // Outside a shortcode the symbol keys work as before.
     assert!(!s.handle_symbol(&c, '-'));
 }
+
+#[test]
+fn resizing_segments_keeps_emoji_shortcodes() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    type_str(&mut s, &c, "kyouha:smile:tenki");
+    assert!(s.handle(&c, Key::Space));
+    assert!(s.preedit().text.contains("😄"), "{}", s.preedit().text);
+    assert!(s.handle(&c, Key::ShrinkSegment));
+    assert!(s.preedit().text.contains("😄"), "{}", s.preedit().text);
+    assert!(s.handle(&c, Key::ExtendSegment));
+    assert!(s.handle(&c, Key::ExtendSegment));
+    assert!(s.handle(&c, Key::Enter));
+    let commit = s.take_commit();
+    assert!(commit.contains("😄") || commit.contains(":smile:"), "{commit}");
+
+    // A shortcode on its own: resizing it still shows the emoji first.
+    type_str(&mut s, &c, ":smile:");
+    assert!(s.handle(&c, Key::Space));
+    assert_eq!(s.preedit().text, "😄");
+    assert!(s.handle(&c, Key::ShrinkSegment));
+    assert!(s.handle(&c, Key::ExtendSegment));
+    assert_eq!(s.preedit().text, "😄");
+}
+
+#[test]
+fn a_colon_alone_starts_an_emoji_shortcode_from_a_symbol_key() {
+    let Some(c) = converter() else { return };
+    let mut s = plain();
+    assert!(s.handle_symbol(&c, ':'));
+    type_str(&mut s, &c, "smile");
+    assert!(s.handle_symbol(&c, ':'));
+    assert_eq!(s.preedit().text, ":smile:");
+    assert!(s.handle(&c, Key::Space));
+    assert_eq!(s.preedit().text, "😄");
+}
