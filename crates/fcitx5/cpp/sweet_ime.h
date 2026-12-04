@@ -115,6 +115,7 @@ typedef struct SweetUiTheme {
     float gaming_border_width;
     float selection_corner_radius;
     float row_gap;
+    bool separator;
 } SweetUiTheme;
 
 void sweet_ui_load_theme(SweetUiTheme *out);
