@@ -115,6 +115,7 @@ fn display_text(o: &Options) -> String {
          animation_speed = {}\n\
          gaming_mode = {}\n\
          candidate_corner_radius = {}\n\
+         candidate_selection_corner_radius = {}\n\
          candidate_border_width = {}\n\
          candidate_shadow = {}\n\
          candidate_gaming_border_width = {}\n",
@@ -123,6 +124,7 @@ fn display_text(o: &Options) -> String {
         o.animation_speed.id(),
         on_off(o.gaming_mode),
         o.candidate_corner_radius,
+        o.candidate_selection_corner_radius as f32 / 10.0,
         o.candidate_border_width as f32 / 10.0,
         o.candidate_shadow as f32 / 100.0,
         o.candidate_gaming_border_width as f32 / 10.0,
