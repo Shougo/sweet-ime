@@ -288,6 +288,7 @@ mod tests {
             candidate_border_width: 20,
             candidate_shadow: 50,
             candidate_gaming_border_width: 25,
+            candidate_row_gap: 45,
             ..Options::default()
         }
     }
