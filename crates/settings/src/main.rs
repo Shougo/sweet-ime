@@ -1155,27 +1155,24 @@ impl App {
         {
             section_header(ui, "表示と操作");
             card_group(ui, |ui| {
-                #[cfg(windows)]
-                {
-                    setting_row(
-                        ui,
-                        "入力した文字を表示",
-                        "「こんにちは」の近くに、打ったローマ字（konnnitiha）を表示します。",
-                        |ui| {
-                            changed |= toggle(ui, &mut self.opts.show_typed_input).changed();
-                        },
-                    );
-                    setting_divider(ui);
-                    setting_row(
-                        ui,
-                        "確定の取り消し",
-                        "確定した直後に Ctrl+Backspace を押すと、確定前の読みに戻します。",
-                        |ui| {
-                            changed |= toggle(ui, &mut self.opts.undo_commit).changed();
-                        },
-                    );
-                    setting_divider(ui);
-                }
+                setting_row(
+                    ui,
+                    "入力した文字を表示",
+                    "「こんにちは」の近くに、打ったローマ字（konnnitiha）を表示します。",
+                    |ui| {
+                        changed |= toggle(ui, &mut self.opts.show_typed_input).changed();
+                    },
+                );
+                setting_divider(ui);
+                setting_row(
+                    ui,
+                    "確定の取り消し",
+                    "確定した直後に Ctrl+Backspace を押すと、確定前の読みに戻します。",
+                    |ui| {
+                        changed |= toggle(ui, &mut self.opts.undo_commit).changed();
+                    },
+                );
+                setting_divider(ui);
                 setting_row(
                     ui,
                     "入力モードを表示",

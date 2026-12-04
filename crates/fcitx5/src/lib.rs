@@ -131,6 +131,8 @@ struct Snapshot {
     /// Backs the pointer `sweet_undoable_commit` returns.
     undoable: CString,
     preedit: CString,
+    /// The keys typed for the composition, when `show_typed_input` allows it.
+    typed: CString,
     caret: u32,
     spans: Vec<(u32, u32, u32)>,
     candidates: Vec<CString>,
@@ -152,6 +154,9 @@ pub struct SweetContext {
     /// The Alpha feedback consent in effect for the current composition,
     /// set when it starts in a field that may contribute.
     feedback: Option<alpha_feedback::Consent>,
+    /// Whether the focused field is a password or otherwise private field,
+    /// as the frontend judged from its capability flags.
+    private_field: bool,
 }
 
 /// The frontend's view of a key event.
@@ -179,6 +184,7 @@ impl SweetContext {
             live: Arc::default(),
             snap: Snapshot::default(),
             feedback: None,
+            private_field: false,
         }
     }
 
@@ -190,6 +196,7 @@ impl SweetContext {
             c.apply_options(&o);
         }
         self.session.options = o;
+        self.session.private = o.private_fields && self.private_field;
         self.keymap = paths::load_keymap();
         paths::apply_romaji_table();
     }
@@ -412,17 +419,24 @@ impl SweetContext {
         self.session.capture_feedback = self.feedback.is_some();
     }
 
-    /// Marks a password or otherwise private field, so the session never
-    /// learns from it.
+    /// Marks a password or otherwise private field. The session does not
+    /// learn from it while `private_fields` is on, and it never shows the
+    /// typed keys or takes a commit back.
     fn set_private(&mut self, private: bool) {
-        self.session.private = private;
+        self.private_field = private;
+        self.session.private = self.session.options.private_fields && private;
+    }
+
+    /// Whether the candidate window may show the keys typed for the reading.
+    fn shows_typed_input(&self) -> bool {
+        self.session.options.show_typed_input && !self.private_field
     }
 
     /// The commit that `undo_commit` would take back. The frontend checks
     /// that the document still has it before the caret. Nothing typed in a
     /// password or other private field can be taken back.
     fn undoable_commit(&self) -> Option<&str> {
-        (self.open && !self.session.private && !self.session.options.private_mode)
+        (self.open && !self.private_field && !self.session.options.private_mode)
             .then(|| self.session.undoable_commit())
             .flatten()
     }
@@ -527,10 +541,16 @@ impl SweetContext {
         if !commit.is_empty() {
             self.report_feedback(&commit);
         }
+        let typed = if self.shows_typed_input() && self.session.is_active() {
+            cs(&self.session.typed_input())
+        } else {
+            CString::default()
+        };
         let s = &mut self.snap;
         s.commit = cs(&commit);
         let p = self.session.preedit();
         s.preedit = cs(&p.text);
+        s.typed = typed;
         s.caret = p.caret as u32;
         s.spans.clear();
         s.spans.extend(p.spans.iter().map(|&(a, b, attr)| {
@@ -740,6 +760,45 @@ mod tests {
         c.process_key(0xff0d, 0x0d, 0, false);
         assert!(!c.backspace_reopens());
         assert!(!c.reopen_commit());
+    }
+
+    #[test]
+    fn private_fields_setting_controls_learning_only() {
+        let mut c = SweetContext::bare();
+        c.set_private(true);
+        assert!(c.session.private);
+        c.session.options.private_fields = false;
+        c.set_private(true);
+        // Learning follows the setting; the field itself stays private.
+        assert!(!c.session.private);
+        assert!(c.private_field);
+        c.session.options.show_typed_input = true;
+        assert!(!c.shows_typed_input());
+        c.set_private(false);
+        assert!(c.shows_typed_input());
+    }
+
+    #[test]
+    fn typed_input_shows_the_keys_outside_private_fields() {
+        if use_test_dirs().is_none() {
+            return;
+        }
+        let mut c = SweetContext::new();
+        c.session.options.live_conversion = false;
+        c.session.options.suggestions = false;
+        for ch in "kana".chars() {
+            c.process_key(ch as u32, ch as u32, 0, false);
+        }
+        assert_eq!(c.snap.typed.to_str().unwrap(), "");
+        c.session.options.show_typed_input = true;
+        c.process_key('n' as u32, 'n' as u32, 0, false);
+        assert_eq!(c.snap.typed.to_str().unwrap(), "kanan");
+        c.set_private(true);
+        c.process_key('o' as u32, 'o' as u32, 0, false);
+        assert_eq!(c.snap.typed.to_str().unwrap(), "");
+        c.set_private(false);
+        c.process_key(0xff0d, 0x0d, 0, false);
+        assert_eq!(c.snap.typed.to_str().unwrap(), "");
     }
 
     #[test]
