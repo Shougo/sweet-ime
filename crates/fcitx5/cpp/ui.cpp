@@ -623,6 +623,21 @@ public:
             pango_cairo_show_layout(cr, layout);
         }
 
+        // Optional separator lines between candidate rows, drawn with
+        // the border colour at half strength in the middle of the gap.
+        if (theme_.separator && prefs_.vertical && itemRects_.size() > 1) {
+            cairo_set_source_rgba(cr, theme_.border[0] / 255.0, theme_.border[1] / 255.0,
+                                  theme_.border[2] / 255.0, 0.5 * fade);
+            cairo_set_line_width(cr, 1.0);
+            for (size_t i = 0; i + 1 < itemRects_.size(); ++i) {
+                const auto &r = itemRects_[i];
+                double y = r.y + r.h + theme_.row_gap / 2.0;
+                cairo_move_to(cr, r.x + padH, y);
+                cairo_line_to(cr, r.x + r.w - padH, y);
+            }
+            cairo_stroke(cr);
+        }
+
         // Candidate items.
         for (size_t i = 0; i < snap_.items.size() && i < itemRects_.size(); ++i) {
             const auto &item = snap_.items[i];

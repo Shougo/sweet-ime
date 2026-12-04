@@ -679,6 +679,16 @@ impl eframe::App for App {
                                 setting_divider(ui);
                                 setting_row(
                                     ui,
+                                    "候補どうしの区切り線",
+                                    "候補と候補の間に線を表示します。行間が 0 のときは線が候補に接します。",
+                                    |ui| {
+                                        display_changed |=
+                                            toggle(ui, &mut self.opts.candidate_separator).changed();
+                                    },
+                                );
+                                setting_divider(ui);
+                                setting_row(
+                                    ui,
                                     "枠線の太さ",
                                     "候補ウィンドウの枠線の太さです（0.5〜3.0px）。",
                                     |ui| {
