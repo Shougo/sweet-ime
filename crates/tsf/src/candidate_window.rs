@@ -84,6 +84,10 @@ const REFADE_AFTER_MS: u128 = 600;
 const PAD: f32 = 4.0;
 const GAMING_PAD: f32 = 6.0;
 const ROW_H: f32 = 32.0;
+/// The `candidate_row_gap` setting that keeps rows exactly `ROW_H` apart.
+/// The selection pill already leaves 2 DIPs above and below, so this
+/// default keeps the long-standing look.
+const DEFAULT_ROW_GAP: f32 = 2.0;
 const INDEX_W: f32 = 28.0;
 const TEXT_PAD_R: f32 = 16.0;
 const FOOTER_H: f32 = 24.0;
@@ -301,6 +305,8 @@ struct State {
     pal: Palette,
     gaming_mode: bool,
     fade_enabled: bool,
+    /// The `candidate_row_gap` setting in DIPs.
+    row_gap: f32,
     rainbow_border: Option<RainbowBorder>,
     items: Vec<String>,
     rows: Vec<Option<(IDWriteTextLayout, f32)>>,
@@ -389,28 +395,44 @@ pub fn post_result(hwnd: isize, result: BackgroundResult) {
     }
 }
 
+/// Distance from one row's top to the next for a `candidate_row_gap` setting.
+fn row_pitch(row_gap: f32) -> f32 {
+    ROW_H + row_gap - DEFAULT_ROW_GAP
+}
+
+/// Height of `len` rows: the gap is only added between rows.
+fn rows_height(len: usize, row_gap: f32) -> f32 {
+    if len == 0 {
+        0.0
+    } else {
+        ROW_H + row_pitch(row_gap) * (len - 1) as f32
+    }
+}
+
 struct CandidateRows {
     top: f32,
     bottom: f32,
+    pitch: f32,
 }
 
 impl CandidateRows {
-    fn new(top: f32, padding: f32, client_height: f32) -> Self {
+    fn new(top: f32, padding: f32, client_height: f32, row_gap: f32) -> Self {
         Self {
             top,
             bottom: (client_height - padding - FOOTER_H).max(top),
+            pitch: row_pitch(row_gap),
         }
     }
 
     fn row_top(&self, row: f32) -> f32 {
-        self.top + row * ROW_H
+        self.top + row * self.pitch
     }
 
     fn hit_test(&self, y: f32, len: usize) -> Option<usize> {
         if y < self.top || y >= self.bottom {
             return None;
         }
-        let row = ((y - self.top) / ROW_H) as usize;
+        let row = ((y - self.top) / self.pitch) as usize;
         (row < len).then_some(row)
     }
 }
@@ -432,7 +454,7 @@ impl State {
     }
 
     fn candidate_rows(&self, client_height: f32) -> CandidateRows {
-        CandidateRows::new(self.rows_top(), self.padding(), client_height)
+        CandidateRows::new(self.rows_top(), self.padding(), client_height, self.row_gap)
     }
 
     fn target_height(&self) -> f32 {
@@ -440,7 +462,7 @@ impl State {
         self.rows_top()
             + padding
             + if self.page_len > 0 {
-                ROW_H * self.page_len as f32 + FOOTER_H
+                rows_height(self.page_len, self.row_gap) + FOOTER_H
             } else {
                 0.0
             }
@@ -881,6 +903,7 @@ impl CandidateWindow {
                 pal: palette(),
                 gaming_mode: false,
                 fade_enabled: true,
+                row_gap: DEFAULT_ROW_GAP,
                 rainbow_border: None,
                 items: Vec::new(),
                 rows: Vec::new(),
@@ -965,6 +988,7 @@ impl CandidateWindow {
         gaming_mode: bool,
         window_fade: bool,
         font_family: &str,
+        row_gap: f32,
     ) {
         let gaming_mode = gaming_mode && list.is_some();
         let hwnd = self.hwnd;
@@ -1093,6 +1117,7 @@ impl CandidateWindow {
                     .unwrap_or_else(Instant::now)
             };
             st.fade_enabled = window_fade;
+            st.row_gap = row_gap;
             let was_fading_out = st.fading_out.take().is_some();
             let mut fade = false;
             if !was_visible {
@@ -2082,7 +2107,7 @@ mod tests {
         let padding = PAD + GAMING_PAD;
         let top = padding + INPUT_H;
         let height = top + ROW_H * 1.5 + FOOTER_H + padding;
-        let rows = CandidateRows::new(top, padding, height);
+        let rows = CandidateRows::new(top, padding, height, DEFAULT_ROW_GAP);
         assert_eq!(rows.hit_test(top - 1.0, 3), None);
         assert_eq!(rows.hit_test(top, 3), Some(0));
         assert_eq!(rows.hit_test(rows.row_top(1.0), 3), Some(1));
@@ -2090,8 +2115,28 @@ mod tests {
         assert_eq!(rows.hit_test(rows.bottom, 3), None);
         assert_eq!(rows.hit_test(rows.row_top(2.0), 3), None);
 
-        let collapsed = CandidateRows::new(top, padding, top);
+        let collapsed = CandidateRows::new(top, padding, top, DEFAULT_ROW_GAP);
         assert_eq!(collapsed.hit_test(top, 3), None);
+    }
+
+    #[test]
+    fn row_gap_spaces_rows_and_keeps_the_default_layout() {
+        // The default gap keeps rows exactly ROW_H apart, as before the setting.
+        assert_eq!(row_pitch(DEFAULT_ROW_GAP), ROW_H);
+        assert_eq!(rows_height(3, DEFAULT_ROW_GAP), ROW_H * 3.0);
+        assert_eq!(rows_height(0, 10.0), 0.0);
+        // Each extra DIP of gap goes between rows, not below the last one.
+        assert_eq!(rows_height(1, 10.0), ROW_H);
+        assert_eq!(rows_height(3, 10.0), ROW_H * 3.0 + 16.0);
+        assert_eq!(rows_height(3, 0.0), ROW_H * 3.0 - 4.0);
+
+        let top = PAD;
+        let height = top + rows_height(3, 10.0) + FOOTER_H + PAD;
+        let rows = CandidateRows::new(top, PAD, height, 10.0);
+        assert_eq!(rows.row_top(1.0), top + ROW_H + 8.0);
+        assert_eq!(rows.hit_test(rows.row_top(1.0) - 1.0, 3), Some(0));
+        assert_eq!(rows.hit_test(rows.row_top(1.0), 3), Some(1));
+        assert_eq!(rows.hit_test(rows.row_top(2.0) + ROW_H - 1.0, 3), Some(2));
     }
 
     #[test]
@@ -2152,7 +2197,7 @@ mod tests {
             kind: ListKind::Suggestion,
         };
         let anchor = RECT { left: 80, top: 80, right: 120, bottom: 100 };
-        popup.show(Some(&candidates), None, anchor, false, false, "");
+        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
         let work = unsafe { monitor_work_area(anchor) };
         with_state(popup.hwnd, |state| {
             let (layout, _) = state.rows[0].as_ref().unwrap();
@@ -2174,11 +2219,11 @@ mod tests {
             kind: ListKind::Suggestion,
         };
         let anchor = RECT { left: 80, top: 80, right: 120, bottom: 100 };
-        popup.show(Some(&candidates), None, anchor, false, false, "");
+        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
         let wide = with_state(popup.hwnd, |state| state.size_to.0).unwrap();
 
         candidates.items[0] = "ああ".into();
-        popup.show(Some(&candidates), None, anchor, false, false, "");
+        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
         let narrow = with_state(popup.hwnd, |state| state.size_to.0).unwrap();
         assert!(narrow < wide, "candidate width stayed at {wide}");
     }
@@ -2200,7 +2245,7 @@ mod tests {
             right: 120,
             bottom: 100,
         };
-        popup.show(Some(&candidates), None, anchor, false, false, "");
+        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
         with_state(popup.hwnd, |state| {
             render(popup.hwnd, state).unwrap();
             let Some(RenderBackend::Bitmap(_, bitmap)) = &state.target else {
@@ -2287,7 +2332,7 @@ mod tests {
             page_size: 9,
             kind: ListKind::Conversion,
         };
-        popup.show(Some(&short_list), None, anchor, false, false, "");
+        popup.show(Some(&short_list), None, anchor, false, false, "", DEFAULT_ROW_GAP);
         // First show starts directly at target size without animating from zero.
         let initial_to = with_state(popup.hwnd, |st| {
             assert!(!st.is_resizing());
@@ -2307,7 +2352,7 @@ mod tests {
             kind: ListKind::Conversion,
         };
         let before_resize = Instant::now();
-        popup.show(Some(&tall_list), None, anchor, false, false, "");
+        popup.show(Some(&tall_list), None, anchor, false, false, "", DEFAULT_ROW_GAP);
         with_state(popup.hwnd, |st| {
             assert_eq!(st.size_from, initial_to);
             assert!(st.size_to.0 > initial_to.0);
