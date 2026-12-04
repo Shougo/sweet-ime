@@ -738,8 +738,8 @@ impl eframe::App for App {
                                 let mut import_typed = false;
                                 let mut import_dialog = false;
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.checkbox(&mut self.theme_file_appearance, appearance_label);
-                                    ui.checkbox(&mut self.theme_file_presets, "保存したテーマ");
+                                    sweet_ui::checkbox(ui, &mut self.theme_file_appearance, appearance_label);
+                                    sweet_ui::checkbox(ui, &mut self.theme_file_presets, "保存したテーマ");
                                 });
                                 let selection = sweet_engine::theme_bundle::Selection {
                                     appearance: self.theme_file_appearance,
