@@ -88,7 +88,27 @@ const ROW_H: f32 = 32.0;
 /// The selection pill already leaves 2 DIPs above and below, so this
 /// default keeps the long-standing look.
 const DEFAULT_ROW_GAP: f32 = 2.0;
+
+/// How the candidate rows are spaced and divided.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowStyle {
+    /// The `candidate_row_gap` setting in DIPs.
+    pub gap: f32,
+    /// The `candidate_separator` setting: a line between rows.
+    pub separator: bool,
+}
+
+impl Default for RowStyle {
+    fn default() -> Self {
+        Self {
+            gap: DEFAULT_ROW_GAP,
+            separator: false,
+        }
+    }
+}
 const INDEX_W: f32 = 28.0;
+/// How far a line between rows stays from the sides of the list.
+const SEPARATOR_INSET: f32 = 8.0;
 const TEXT_PAD_R: f32 = 16.0;
 const FOOTER_H: f32 = 24.0;
 const INPUT_H: f32 = 22.0;
@@ -158,6 +178,8 @@ pub(crate) struct Palette {
     pub(crate) hover: D2D1_COLOR_F,
     pub(crate) accent: D2D1_COLOR_F,
     pub(crate) border: COLORREF,
+    /// Lines between candidate rows: the border color at half strength.
+    pub(crate) separator: D2D1_COLOR_F,
     pub(crate) dark: bool,
 }
 
@@ -266,6 +288,7 @@ pub(crate) fn palette() -> Palette {
         accent,
         // COLORREF is 0x00BBGGRR.
         border: COLORREF(u32::from(b.0) | u32::from(b.1) << 8 | u32::from(b.2) << 16),
+        separator: col(b, 0.5),
         dark: c.dark,
     }
 }
@@ -275,10 +298,12 @@ struct CachedBrushes {
     sub: ID2D1SolidColorBrush,
     hover: ID2D1SolidColorBrush,
     accent: ID2D1SolidColorBrush,
+    separator: ID2D1SolidColorBrush,
     text_color: D2D1_COLOR_F,
     sub_color: D2D1_COLOR_F,
     hover_color: D2D1_COLOR_F,
     accent_color: D2D1_COLOR_F,
+    separator_color: D2D1_COLOR_F,
 }
 
 fn color_eq(a: D2D1_COLOR_F, b: D2D1_COLOR_F) -> bool {
@@ -305,8 +330,7 @@ struct State {
     pal: Palette,
     gaming_mode: bool,
     fade_enabled: bool,
-    /// The `candidate_row_gap` setting in DIPs.
-    row_gap: f32,
+    rows_style: RowStyle,
     rainbow_border: Option<RainbowBorder>,
     items: Vec<String>,
     rows: Vec<Option<(IDWriteTextLayout, f32)>>,
@@ -454,7 +478,7 @@ impl State {
     }
 
     fn candidate_rows(&self, client_height: f32) -> CandidateRows {
-        CandidateRows::new(self.rows_top(), self.padding(), client_height, self.row_gap)
+        CandidateRows::new(self.rows_top(), self.padding(), client_height, self.rows_style.gap)
     }
 
     fn target_height(&self) -> f32 {
@@ -462,7 +486,7 @@ impl State {
         self.rows_top()
             + padding
             + if self.page_len > 0 {
-                rows_height(self.page_len, self.row_gap) + FOOTER_H
+                rows_height(self.page_len, self.rows_style.gap) + FOOTER_H
             } else {
                 0.0
             }
@@ -903,7 +927,7 @@ impl CandidateWindow {
                 pal: palette(),
                 gaming_mode: false,
                 fade_enabled: true,
-                row_gap: DEFAULT_ROW_GAP,
+                rows_style: RowStyle::default(),
                 rainbow_border: None,
                 items: Vec::new(),
                 rows: Vec::new(),
@@ -988,7 +1012,7 @@ impl CandidateWindow {
         gaming_mode: bool,
         window_fade: bool,
         font_family: &str,
-        row_gap: f32,
+        rows_style: RowStyle,
     ) {
         let gaming_mode = gaming_mode && list.is_some();
         let hwnd = self.hwnd;
@@ -1117,7 +1141,7 @@ impl CandidateWindow {
                     .unwrap_or_else(Instant::now)
             };
             st.fade_enabled = window_fade;
-            st.row_gap = row_gap;
+            st.rows_style = rows_style;
             let was_fading_out = st.fading_out.take().is_some();
             let mut fade = false;
             if !was_visible {
@@ -1785,6 +1809,10 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
                     b.accent.SetColor(&st.pal.accent);
                     b.accent_color = st.pal.accent;
                 }
+                if !color_eq(b.separator_color, st.pal.separator) {
+                    b.separator.SetColor(&st.pal.separator);
+                    b.separator_color = st.pal.separator;
+                }
             }
             None => {
                 st.brushes = Some(CachedBrushes {
@@ -1792,10 +1820,12 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
                     sub: rt.CreateSolidColorBrush(&st.pal.sub, None)?,
                     hover: rt.CreateSolidColorBrush(&st.pal.hover, None)?,
                     accent: rt.CreateSolidColorBrush(&st.pal.accent, None)?,
+                    separator: rt.CreateSolidColorBrush(&st.pal.separator, None)?,
                     text_color: st.pal.text,
                     sub_color: st.pal.sub,
                     hover_color: st.pal.hover,
                     accent_color: st.pal.accent,
+                    separator_color: st.pal.separator,
                 });
             }
         }
@@ -1804,6 +1834,7 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
         let sub = &brushes.sub;
         let hover = &brushes.hover;
         let accent = &brushes.accent;
+        let separator = &brushes.separator;
 
         if let Some((layout, metrics)) = &st.input {
             let origin = windows_numerics::Vector2 {
@@ -1856,6 +1887,28 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
                 radiusY: 1.5,
             };
             rt.FillRoundedRectangle(&bar, accent);
+        }
+
+        // Lines between the rows, in the middle of the gap. About one DIP
+        // thick, rounded to whole device pixels and placed on them so the
+        // line stays sharp at any display scale.
+        if st.rows_style.separator && st.rows.len() > 1 {
+            let pitch = row_pitch(st.rows_style.gap);
+            let thickness = st.scale.round().max(1.0);
+            for i in 0..st.rows.len() - 1 {
+                let y = rows.row_top(i as f32) + (ROW_H + pitch) / 2.0;
+                let y = ((y * st.scale).floor() + thickness / 2.0) / st.scale;
+                rt.DrawLine(
+                    windows_numerics::Vector2 { X: pad + SEPARATOR_INSET, Y: y },
+                    windows_numerics::Vector2 {
+                        X: (width - pad - SEPARATOR_INSET).max(pad),
+                        Y: y,
+                    },
+                    separator,
+                    thickness / st.scale,
+                    None,
+                );
+            }
         }
 
         for (i, row) in st.rows.iter().enumerate() {
@@ -2140,6 +2193,45 @@ mod tests {
     }
 
     #[test]
+    fn separator_draws_a_line_between_rows_only_when_on() {
+        use windows::Win32::Graphics::Gdi::GetPixel;
+
+        let line_pixels = |separator: bool| {
+            let popup = CandidateWindow::new(None, true).unwrap();
+            let candidates = CandidateList {
+                items: vec!["一".into(), "二".into(), "三".into()],
+                selected: 2,
+                page_size: 9,
+                kind: ListKind::Conversion,
+            };
+            let anchor = RECT { left: 80, top: 80, right: 120, bottom: 100 };
+            let style = RowStyle { gap: 8.0, separator };
+            popup.show(Some(&candidates), None, anchor, false, false, "", style);
+            with_state(popup.hwnd, |state| {
+                state.size_from = state.size_to;
+                state.target = None;
+                render(popup.hwnd, state).unwrap();
+                let Some(RenderBackend::Bitmap(_, bitmap)) = &state.target else {
+                    panic!("expected a bitmap render target");
+                };
+                // The middle of the gap below the first row, away from text.
+                let rows = state.candidate_rows(state.size_to.1);
+                let y = rows.row_top(0.0) + (ROW_H + row_pitch(style.gap)) / 2.0;
+                let y = (y * state.scale).floor() as i32;
+                let x = ((state.padding() + SEPARATOR_INSET + 2.0) * state.scale) as i32;
+                (x..x + 20)
+                    .map(|x| unsafe { GetPixel(bitmap.dc, x, y) }.0)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap()
+        };
+        let off = line_pixels(false);
+        let on = line_pixels(true);
+        assert!(off.windows(2).all(|w| w[0] == w[1]), "{off:x?}");
+        assert_ne!(on, off);
+    }
+
+    #[test]
     fn resize_keeps_its_anchor_at_the_screen_edge() {
         let work = RECT { left: 0, top: 0, right: 800, bottom: 600 };
         let anchor = RECT { left: 760, top: 520, right: 780, bottom: 540 };
@@ -2197,7 +2289,7 @@ mod tests {
             kind: ListKind::Suggestion,
         };
         let anchor = RECT { left: 80, top: 80, right: 120, bottom: 100 };
-        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
+        popup.show(Some(&candidates), None, anchor, false, false, "", RowStyle::default());
         let work = unsafe { monitor_work_area(anchor) };
         with_state(popup.hwnd, |state| {
             let (layout, _) = state.rows[0].as_ref().unwrap();
@@ -2219,11 +2311,11 @@ mod tests {
             kind: ListKind::Suggestion,
         };
         let anchor = RECT { left: 80, top: 80, right: 120, bottom: 100 };
-        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
+        popup.show(Some(&candidates), None, anchor, false, false, "", RowStyle::default());
         let wide = with_state(popup.hwnd, |state| state.size_to.0).unwrap();
 
         candidates.items[0] = "ああ".into();
-        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
+        popup.show(Some(&candidates), None, anchor, false, false, "", RowStyle::default());
         let narrow = with_state(popup.hwnd, |state| state.size_to.0).unwrap();
         assert!(narrow < wide, "candidate width stayed at {wide}");
     }
@@ -2245,7 +2337,7 @@ mod tests {
             right: 120,
             bottom: 100,
         };
-        popup.show(Some(&candidates), None, anchor, false, false, "", DEFAULT_ROW_GAP);
+        popup.show(Some(&candidates), None, anchor, false, false, "", RowStyle::default());
         with_state(popup.hwnd, |state| {
             render(popup.hwnd, state).unwrap();
             let Some(RenderBackend::Bitmap(_, bitmap)) = &state.target else {
@@ -2332,7 +2424,7 @@ mod tests {
             page_size: 9,
             kind: ListKind::Conversion,
         };
-        popup.show(Some(&short_list), None, anchor, false, false, "", DEFAULT_ROW_GAP);
+        popup.show(Some(&short_list), None, anchor, false, false, "", RowStyle::default());
         // First show starts directly at target size without animating from zero.
         let initial_to = with_state(popup.hwnd, |st| {
             assert!(!st.is_resizing());
@@ -2352,7 +2444,7 @@ mod tests {
             kind: ListKind::Conversion,
         };
         let before_resize = Instant::now();
-        popup.show(Some(&tall_list), None, anchor, false, false, "", DEFAULT_ROW_GAP);
+        popup.show(Some(&tall_list), None, anchor, false, false, "", RowStyle::default());
         with_state(popup.hwnd, |st| {
             assert_eq!(st.size_from, initial_to);
             assert!(st.size_to.0 > initial_to.0);
