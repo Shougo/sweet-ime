@@ -1889,13 +1889,15 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
             rt.FillRoundedRectangle(&bar, accent);
         }
 
-        // Lines between the rows, in the middle of the gap and snapped to
-        // a device pixel so they stay one pixel thick.
+        // Lines between the rows, in the middle of the gap. About one DIP
+        // thick, rounded to whole device pixels and placed on them so the
+        // line stays sharp at any display scale.
         if st.rows_style.separator && st.rows.len() > 1 {
             let pitch = row_pitch(st.rows_style.gap);
+            let thickness = st.scale.round().max(1.0);
             for i in 0..st.rows.len() - 1 {
                 let y = rows.row_top(i as f32) + (ROW_H + pitch) / 2.0;
-                let y = ((y * st.scale).floor() + 0.5) / st.scale;
+                let y = ((y * st.scale).floor() + thickness / 2.0) / st.scale;
                 rt.DrawLine(
                     windows_numerics::Vector2 { X: pad + SEPARATOR_INSET, Y: y },
                     windows_numerics::Vector2 {
@@ -1903,7 +1905,7 @@ fn render(hwnd: HWND, st: &mut State) -> Result<()> {
                         Y: y,
                     },
                     separator,
-                    1.0 / st.scale,
+                    thickness / st.scale,
                     None,
                 );
             }
