@@ -99,6 +99,17 @@ impl Zenz {
         })
     }
 
+    /// Frees the prompt state kept for the next conversion and the scratch
+    /// buffers, so an idle process holds little more than the shared,
+    /// memory-mapped weights. The next conversion computes them again. What
+    /// a running conversion holds is kept.
+    pub fn release_memory(&self) {
+        if let Ok(mut cache) = self.prefix_cache.try_lock() {
+            *cache = None;
+        }
+        model::release_scratch();
+    }
+
     /// Packs either a Hugging Face model directory or a GPT-2 `.gguf` file
     /// into a single `.swz` file.
     pub fn pack(src: &Path, out: &Path) -> io::Result<()> {
@@ -644,6 +655,10 @@ impl sweet_engine::Reranker for ZenzReranker {
         self.n
     }
 
+    fn release_memory(&self) {
+        self.zenz.release_memory();
+    }
+
     fn candidates_for(&self, reading: &str, left_context: &str) -> usize {
         // Longer readings can have several independent ambiguous spans.
         const LONG_READING_CHARS: usize = 16;
@@ -975,6 +990,24 @@ mod tests {
         let want = fresh.score_candidates(&prompt, &candidates, true);
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {
             assert!((g - w).abs() < 1e-3, "cand {i}: after cancel={g} vs fresh={w}");
+        }
+    }
+
+    #[test]
+    fn released_memory_rebuilds_to_the_same_scores() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../data/zenz-v3.1-xsmall.swz"
+        );
+        let Ok(zenz) = Zenz::load(path) else { return };
+        let prompt = Zenz::prompt("きょうははしをわたる", "先ほどから");
+        let candidates = ["今日は橋を渡る", "今日は箸を渡る"].map(str::to_owned);
+        let before = zenz.score_candidates(&prompt, &candidates, true);
+        zenz.release_memory();
+        assert!(zenz.prefix_cache.lock().unwrap().is_none());
+        let after = zenz.score_candidates(&prompt, &candidates, true);
+        for (i, (a, b)) in after.iter().zip(&before).enumerate() {
+            assert!((a - b).abs() < 1e-3, "cand {i}: after release={a} vs before={b}");
         }
     }
 

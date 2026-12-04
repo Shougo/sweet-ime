@@ -58,8 +58,14 @@ pub(crate) fn dll_path() -> PathBuf {
 
 /// The converter is shared by every text service instance in the process.
 /// The dictionary is memory-mapped, so pages are shared across processes too.
+static CONV: OnceLock<Option<Converter>> = OnceLock::new();
+
+/// The converter if it has been loaded, without loading it.
+pub(crate) fn loaded_converter() -> Option<&'static Converter> {
+    CONV.get()?.as_ref()
+}
+
 pub(crate) fn converter() -> Option<&'static Converter> {
-    static CONV: OnceLock<Option<Converter>> = OnceLock::new();
     CONV.get_or_init(|| {
         let mut candidates = Vec::new();
         if let Some(dir) = dll_path().parent() {

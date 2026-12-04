@@ -61,6 +61,13 @@ fn scratch_prefix(buffer: &mut Vec<f32>, len: usize) -> &mut [f32] {
 /// scratch buffer per Rayon worker thread in long-running IME processes.
 static FORWARD_SCRATCH: Mutex<Option<ForwardScratch>> = Mutex::new(None);
 
+/// Frees the shared scratch buffers unless a forward pass holds them.
+pub(crate) fn release_scratch() {
+    if let Ok(mut slot) = FORWARD_SCRATCH.try_lock() {
+        *slot = None;
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub n_embd: usize,
