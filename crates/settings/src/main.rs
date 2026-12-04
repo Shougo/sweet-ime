@@ -647,6 +647,16 @@ impl eframe::App for App {
                                     }
                                 },
                             );
+                            setting_divider(ui);
+                            setting_row(
+                                ui,
+                                "候補どうしの区切り線",
+                                "候補と候補の間に線を表示します。行間が 0 のときは線が候補に接します。",
+                                |ui| {
+                                    display_changed |=
+                                        toggle(ui, &mut self.opts.candidate_separator).changed();
+                                },
+                            );
                             #[cfg(not(windows))]
                             {
                                 setting_divider(ui);
@@ -674,16 +684,6 @@ impl eframe::App for App {
                                             self.opts.candidate_selection_corner_radius = (radius * 10.0).round() as u16;
                                             display_changed = true;
                                         }
-                                    },
-                                );
-                                setting_divider(ui);
-                                setting_row(
-                                    ui,
-                                    "候補どうしの区切り線",
-                                    "候補と候補の間に線を表示します。行間が 0 のときは線が候補に接します。",
-                                    |ui| {
-                                        display_changed |=
-                                            toggle(ui, &mut self.opts.candidate_separator).changed();
                                     },
                                 );
                                 setting_divider(ui);
