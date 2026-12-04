@@ -180,7 +180,7 @@ impl ReportsSection {
                     });
                 }
             } else {
-                ui.checkbox(&mut self.feedback_agreed, "上の内容とプライバシーポリシーを読み、同意します");
+                sweet_ui::checkbox(ui, &mut self.feedback_agreed, "上の内容とプライバシーポリシーを読み、同意します");
                 if ui.add_enabled(self.feedback_agreed, egui::Button::new("同意して提供を開始")).clicked() {
                     *status = Some(match feedback::enable() {
                         Ok(()) => {
