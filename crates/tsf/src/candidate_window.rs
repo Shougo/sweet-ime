@@ -2306,12 +2306,14 @@ mod tests {
             page_size: 9,
             kind: ListKind::Conversion,
         };
+        let before_resize = Instant::now();
         popup.show(Some(&tall_list), None, anchor, false, false, "");
         with_state(popup.hwnd, |st| {
             assert_eq!(st.size_from, initial_to);
             assert!(st.size_to.0 > initial_to.0);
             assert!(st.size_to.1 > initial_to.1);
-            assert!(st.is_resizing());
+            // Rendering in show can outlast the animation on a busy runner.
+            assert!(st.size_anim_start >= before_resize);
         })
         .unwrap();
     }
