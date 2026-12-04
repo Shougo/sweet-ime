@@ -2698,6 +2698,15 @@ fn space_conversion_splits_dictionary_phrases_into_bunsetsu() {
         ("むかしをおもいだした", "昔を|思い出した"),
         ("まるいテーブルをかった", "丸い|テーブルを|買った"),
         ("もうしわけないのですがおくれます", "申し訳ないのですが|遅れます"),
+        // Phrases with a particle inside split at the particle: Mozc lists
+        // 虫を退治 as a noun, and SudachiDict the title 風が吹いている.
+        ("むしをたいじしておく", "虫を|退治しておく"),
+        ("きもちいいかぜがふいている", "気持ちいい|風が|吹いている"),
+        ("きかいがこしょうした", "機械が|故障した"),
+        // Words that only look like a particle and a word stay whole.
+        ("あいてをたたきのめす", "相手を|叩きのめす"),
+        ("ごはんをたべながらテレビをみる", "ご飯を|食べながら|テレビを|見る"),
+        ("そうじきをかける", "掃除機を|かける"),
     ] {
         let mut s = plain();
         type_str(&mut s, &c, reading);
