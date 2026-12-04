@@ -590,14 +590,31 @@ fn read_setting_or_default<T: Default>(name: &str, parse: impl Fn(&str) -> T) ->
 
 /// Writes the current theme (display settings, user theme and saved presets)
 /// to `path` as a theme bundle.
-pub fn export_theme(path: &std::path::Path) -> std::io::Result<()> {
+pub fn export_theme(
+    path: &std::path::Path,
+    selection: crate::theme_bundle::Selection,
+) -> std::io::Result<()> {
+    // Read only the parts that are selected, so an unreadable part the user
+    // left out cannot block the export.
     let bundle = crate::theme_bundle::ThemeBundle {
-        display: Some(read_setting_or_default("config.txt", crate::Options::parse)?),
-        user_theme: Some(read_setting_or_default(
-            "user_theme.txt",
-            crate::UserTheme::parse,
-        )?),
-        presets: load_saved_user_themes()?,
+        display: if selection.appearance {
+            Some(read_setting_or_default("config.txt", crate::Options::parse)?)
+        } else {
+            None
+        },
+        user_theme: if selection.appearance {
+            Some(read_setting_or_default(
+                "user_theme.txt",
+                crate::UserTheme::parse,
+            )?)
+        } else {
+            None
+        },
+        presets: if selection.presets {
+            load_saved_user_themes()?
+        } else {
+            Vec::new()
+        },
     };
     let text = crate::theme_bundle::export_text(&bundle);
     if text.len() > crate::theme_bundle::MAX_BUNDLE_BYTES {
@@ -609,10 +626,15 @@ pub fn export_theme(path: &std::path::Path) -> std::io::Result<()> {
 /// Reads a theme bundle from `path` and applies it. The display settings and
 /// user theme in the bundle replace the current ones, and its presets are
 /// added to the saved list. Settings that are not part of a theme are kept.
-pub fn import_theme(path: &std::path::Path) -> std::io::Result<()> {
+pub fn import_theme(
+    path: &std::path::Path,
+    selection: crate::theme_bundle::Selection,
+) -> std::io::Result<crate::theme_bundle::ImportSummary> {
     let text = read_setting_text(path, crate::theme_bundle::MAX_BUNDLE_BYTES as u64)?;
-    let bundle = crate::theme_bundle::parse(&text)
+    let mut bundle = crate::theme_bundle::parse(&text)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
+    bundle.keep_only(selection);
+    let mut summary = crate::theme_bundle::ImportSummary::default();
 
     if let Some(display) = bundle.display {
         let mut options = match settings_read_path("config.txt") {
@@ -637,11 +659,14 @@ pub fn import_theme(path: &std::path::Path) -> std::io::Result<()> {
         save_user_theme(&user_theme)?;
     }
     if !bundle.presets.is_empty() {
-        let merged = crate::theme_bundle::merge_presets(
+        let (merged, merge_summary) = crate::theme_bundle::merge_presets(
             &load_saved_user_themes()?,
             &bundle.presets,
         );
-        save_saved_user_themes(&merged)?;
+        summary = merge_summary;
+        if summary.presets_added > 0 {
+            save_saved_user_themes(&merged)?;
+        }
     }
-    Ok(())
+    Ok(summary)
 }

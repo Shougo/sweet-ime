@@ -71,6 +71,37 @@ impl std::fmt::Display for BundleError {
 
 impl std::error::Error for BundleError {}
 
+/// Which parts of a bundle to write or read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    /// The look: the candidate window's shape and the user theme.
+    pub appearance: bool,
+    /// The saved presets.
+    pub presets: bool,
+}
+
+impl Default for Selection {
+    fn default() -> Self {
+        Self {
+            appearance: true,
+            presets: true,
+        }
+    }
+}
+
+impl ThemeBundle {
+    /// Drops the parts that are not selected.
+    pub fn keep_only(&mut self, selection: Selection) {
+        if !selection.appearance {
+            self.display = None;
+            self.user_theme = None;
+        }
+        if !selection.presets {
+            self.presets.clear();
+        }
+    }
+}
+
 fn on_off(value: bool) -> &'static str {
     if value { "on" } else { "off" }
 }
@@ -186,19 +217,37 @@ pub fn parse(text: &str) -> Result<ThemeBundle, BundleError> {
     Ok(bundle)
 }
 
-/// Adds `incoming` presets after `existing`. A name that is already taken
-/// gets a number suffix such as "Name (2)", so no saved preset is replaced.
+/// What an import did to the saved presets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImportSummary {
+    /// Presets added to the saved list.
+    pub presets_added: usize,
+    /// Presets left out because the saved list already has the same settings.
+    pub presets_skipped: usize,
+}
+
+/// Adds `incoming` presets after `existing`. A preset whose settings are the
+/// same as a saved one is not copied, whatever its name. A name that is
+/// already taken gets a number suffix such as "Name (2)".
 pub fn merge_presets(
     existing: &[SavedUserTheme],
     incoming: &[SavedUserTheme],
-) -> Vec<SavedUserTheme> {
+) -> (Vec<SavedUserTheme>, ImportSummary) {
     use std::collections::{HashMap, HashSet};
 
     let mut out = existing.to_vec();
+    // Settings already saved, keyed by their text so duplicates are found in one lookup.
+    let mut seen: HashSet<String> = out.iter().map(|saved| saved.theme.to_text()).collect();
     let mut taken: HashSet<String> = out.iter().map(|saved| saved.name.clone()).collect();
     // The next suffix to try for each base name, so repeated names stay linear.
     let mut next_suffix: HashMap<String, u32> = HashMap::new();
+    let mut summary = ImportSummary::default();
+
     for preset in incoming {
+        if !seen.insert(preset.theme.to_text()) {
+            summary.presets_skipped += 1;
+            continue;
+        }
         let base = preset.name.clone();
         let name = if taken.contains(&base) {
             let n = next_suffix.entry(base.clone()).or_insert(2);
@@ -217,8 +266,9 @@ pub fn merge_presets(
             name,
             theme: preset.theme,
         });
+        summary.presets_added += 1;
     }
-    out
+    (out, summary)
 }
 
 #[cfg(test)]
@@ -238,15 +288,19 @@ mod tests {
         }
     }
 
+    fn preset(name: &str, theme: UserTheme) -> SavedUserTheme {
+        SavedUserTheme {
+            name: name.to_string(),
+            theme,
+        }
+    }
+
     #[test]
     fn bundle_round_trips() {
         let bundle = ThemeBundle {
             display: Some(sample_display()),
             user_theme: Some(UserTheme::default()),
-            presets: vec![SavedUserTheme {
-                name: "Mine".to_string(),
-                theme: UserTheme::default(),
-            }],
+            presets: vec![preset("Mine", UserTheme::default())],
         };
         let parsed = parse(&export_text(&bundle)).expect("parses");
         assert_eq!(parsed, bundle);
@@ -286,17 +340,53 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_preset_names_get_a_suffix() {
-        let saved = vec![SavedUserTheme {
-            name: "Mine".to_string(),
-            theme: UserTheme::default(),
-        }];
-        let incoming = vec![SavedUserTheme {
-            name: "Mine".to_string(),
-            theme: UserTheme::default(),
-        }];
-        let merged = merge_presets(&saved, &incoming);
+    fn different_settings_with_a_taken_name_get_a_suffix() {
+        let saved = vec![preset("Mine", UserTheme::default())];
+        let changed = UserTheme {
+            bg: [1, 2, 3],
+            ..UserTheme::default()
+        };
+        let (merged, summary) = merge_presets(&saved, &[preset("Mine", changed)]);
         let names: Vec<&str> = merged.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["Mine", "Mine (2)"]);
+        assert_eq!(summary.presets_added, 1);
+        assert_eq!(summary.presets_skipped, 0);
+    }
+
+    #[test]
+    fn identical_settings_are_not_copied_even_under_another_name() {
+        let saved = vec![preset("Mine", UserTheme::default())];
+        let (merged, summary) = merge_presets(&saved, &[preset("Other", UserTheme::default())]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(summary.presets_added, 0);
+        assert_eq!(summary.presets_skipped, 1);
+    }
+
+    #[test]
+    fn keep_only_drops_unselected_parts() {
+        let mut bundle = ThemeBundle {
+            display: Some(sample_display()),
+            user_theme: Some(UserTheme::default()),
+            presets: vec![preset("Mine", UserTheme::default())],
+        };
+        bundle.keep_only(Selection {
+            appearance: false,
+            presets: true,
+        });
+        assert_eq!(bundle.display, None);
+        assert_eq!(bundle.user_theme, None);
+        assert_eq!(bundle.presets.len(), 1);
+    }
+
+    #[test]
+    fn identical_incoming_presets_are_copied_once() {
+        let incoming = vec![
+            preset("A", UserTheme::default()),
+            preset("B", UserTheme::default()),
+        ];
+        let (merged, summary) = merge_presets(&[], &incoming);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(summary.presets_added, 1);
+        assert_eq!(summary.presets_skipped, 1);
     }
 }
