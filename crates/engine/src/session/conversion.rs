@@ -95,9 +95,55 @@ impl Session {
             v.extend(special::date_candidates(reading, special::DateTime::now()));
         }
         if self.options.emoji {
+            v.extend(special::emoji_shortcode(reading).map(str::to_owned));
             v.extend(special::emoji_candidates(reading));
         }
         v
+    }
+
+    /// Converts a reading with emoji shortcodes in it (ほげ:hugs:ふが): each
+    /// shortcode is a segment of its own with the emoji first, and the text
+    /// between them is converted as usual.
+    fn shortcode_segments(
+        &self,
+        conv: &Converter,
+        kana: &str,
+        spans: &[(usize, usize, &'static str)],
+    ) -> Vec<SegState> {
+        let mut segs = Vec::new();
+        let mut left = self.left_context.clone();
+        let convert = |part: &str, left: &mut String, segs: &mut Vec<SegState>| {
+            let result = conv.convert_best(part, &[], left);
+            let bunsetsu = result.first().map(|best| Conversion {
+                segments: conv.bunsetsu(best),
+                cost: best.cost,
+            });
+            for seg in segs_from(bunsetsu.as_ref(), part) {
+                left.push_str(&seg.cands[0]);
+                segs.push(seg);
+            }
+        };
+        let mut done = 0;
+        for &(start, end, emoji) in spans {
+            if done < start {
+                convert(&kana[done..start], &mut left, &mut segs);
+            }
+            let reading = &kana[start..end];
+            segs.push(SegState {
+                reading: reading.to_owned(),
+                cands: vec![emoji.to_owned(), reading.to_owned()],
+                expanded: false,
+                selected: 0,
+                predicted: false,
+                cloud: 0..0,
+            });
+            left.push_str(emoji);
+            done = end;
+        }
+        if done < kana.len() {
+            convert(&kana[done..], &mut left, &mut segs);
+        }
+        segs
     }
 
     pub(super) fn start_conversion(&mut self, conv: &Converter) {
@@ -120,6 +166,21 @@ impl Session {
                 });
                 return;
             }
+        }
+        let shortcodes = if self.options.emoji {
+            special::emoji_shortcode_spans(&kana)
+        } else {
+            Vec::new()
+        };
+        if !shortcodes.is_empty() {
+            let segs = self.shortcode_segments(conv, &kana, &shortcodes);
+            self.conv = Some(Converting {
+                segs,
+                focus: 0,
+                window: false,
+                corrected: false,
+            });
+            return;
         }
         if let Some(candidates) = self.comp.bundled_candidates(&kana) {
             self.conv = Some(Converting {

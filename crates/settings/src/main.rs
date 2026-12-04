@@ -1135,7 +1135,7 @@ impl App {
             setting_row(
                 ui,
                 "絵文字と顔文字",
-                "「えがお」「ねこ」で絵文字、「かお」で顔文字を候補に出します。",
+                "「えがお」「ねこ」や「:smile:」で絵文字、「かお」で顔文字を候補に出します。",
                 |ui| {
                     changed |= toggle(ui, &mut self.opts.emoji).changed();
                 },
@@ -1288,6 +1288,7 @@ impl App {
             "Sweet IME 本体: MIT License",
             "システム辞書: Mozc OSS 辞書(IPAdic・沖縄辞書を含む)。それぞれのライセンスに従います。",
             "追加語彙: SudachiDict (Works Applications Co., Ltd.、Apache License 2.0)",
+            "絵文字の名前: gemoji (GitHub, Inc.) と emoji-data (Cal Henderson)、MIT License",
             "AI 変換モデル(任意・別途ダウンロード): zenz by Miwa Keita, CC BY-SA 4.0",
         ] {
             ui.label(RichText::new(line).small().weak());

@@ -76,7 +76,7 @@ animation_speed = fast        # fast, normal, slow
 gaming_mode = off             # 虹色アニメーション枠線 (Windows / Linux)
 update_check = on             # GitHub Releases の更新確認
 dates = on                    # きょう / いま -> 日付・時刻候補
-emoji = on                    # えがお -> 😊, かお -> 顔文字
+emoji = on                    # えがお -> 😊, かお -> 顔文字, :smile: -> 😄
 calculator = on               # 1+2*3= -> 7
 undo_commit = on              # 確定直後の Ctrl+Backspace で読みに戻す
 private_fields = on           # パスワード欄・シークレットウィンドウで学習しない

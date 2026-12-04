@@ -116,5 +116,6 @@ Nix 版の更新は `nix flake update sweet-ime` を実行して再ビルドし�
 - **ソースコード**: MIT（[LICENSE](LICENSE)）
 - **システム辞書**: Mozc OSS 辞書（IPAdic・沖縄辞書を含む）および [SudachiDict](https://github.com/WorksApplications/SudachiDict)（Apache-2.0、[sudachidict.txt](assets/licenses/sudachidict.txt)）
 - **英単語リスト**: SCOWL / ESDB（[english-words.txt](assets/licenses/english-words.txt)）
+- **絵文字の名前**: [gemoji](https://github.com/github/gemoji)（MIT、[gemoji.txt](assets/licenses/gemoji.txt)）と [emoji-data](https://github.com/iamcal/emoji-data)（MIT、[emoji-data.txt](assets/licenses/emoji-data.txt)）
 - **Wayland プロトコル（Linux）**: [wayland-protocols.txt](assets/licenses/wayland-protocols.txt)
 - **AI モデル（任意・非同梱）**: `zenz`（Miwa Keita 氏）・`sweet-zenz`（[モデルカード](https://huggingface.co/haruuuuu-1256/sweet-zenz-v1.2-small-gguf)）、CC BY-SA 4.0

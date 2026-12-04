@@ -5,6 +5,7 @@
 use crate::converter::Converter;
 use crate::english;
 use crate::romaji::{self, Composer};
+use crate::special;
 use crate::width;
 
 mod conversion;
@@ -222,6 +223,51 @@ impl Composing {
     }
     fn is_empty(&self) -> bool {
         self.before.is_empty() && self.composer.is_empty() && self.after.is_empty()
+    }
+
+    /// Types `c` as is into an unfinished emoji shortcode at the caret
+    /// (`:hugging_f`). Returns false for a key that cannot continue it,
+    /// after giving the name back to romaji.
+    fn continue_shortcode(&mut self, c: char) -> bool {
+        if !self.after.is_empty()
+            || !self.composer.is_empty()
+            || special::open_shortcode(&self.before).is_none()
+        {
+            return false;
+        }
+        if c == ':' || special::is_shortcode_char(c) {
+            self.before.push(c);
+            self.raw.push(c);
+            return true;
+        }
+        self.reopen_shortcode();
+        false
+    }
+
+    /// Lets a `:` just typed start an emoji shortcode, so the name after it
+    /// stays in ASCII.
+    fn start_shortcode(&mut self) {
+        if !self.after.is_empty() {
+            return;
+        }
+        let kana = self.kana();
+        if special::open_shortcode(&kana) == Some(kana.len() - 1) {
+            self.settle();
+        }
+    }
+
+    /// Gives the name of an unfinished shortcode back to romaji
+    /// (`:chuui` -> `:ちゅうい`). Returns whether there was one.
+    fn reopen_shortcode(&mut self) -> bool {
+        if !self.after.is_empty() || !self.composer.is_empty() {
+            return false;
+        }
+        let Some(start) = special::open_shortcode(&self.before) else {
+            return false;
+        };
+        let name = self.before.split_off(start + 1);
+        self.composer.push_str(&name);
+        !name.is_empty()
     }
 
     fn live_composer(&self) -> &Composer {
@@ -564,6 +610,12 @@ impl Session {
     /// Without a converter, the reading is committed without converting the
     /// resolved kana again.
     pub fn commit_all(&mut self, conv: Option<&Converter>) {
+        if self.conv.is_none() && self.options.emoji && !self.comp.literal && self.comp.reopen_shortcode() {
+            match conv {
+                Some(conv) => self.refresh(conv),
+                None => self.comp.live = None,
+            }
+        }
         let text = if self.conv.is_some() {
             self.preedit().text
         } else {
@@ -998,7 +1050,18 @@ impl Session {
             && c.before.is_empty()
             && c.after.is_empty()
             && english::accepts_spelling_symbol(&c.raw, ch);
-        (continues_url || starts_scheme || spelling) && self.handle(conv, Key::Char(ch))
+        // A colon that starts or ends an emoji shortcode, and the symbols
+        // of its name (:+1:, :e-mail:).
+        let shortcode = self.options.emoji
+            && !c.literal
+            && c.after.is_empty()
+            && if c.composer.is_empty() && special::open_shortcode(&c.before).is_some() {
+                ch == ':' || special::is_shortcode_char(ch)
+            } else {
+                let kana = c.kana();
+                ch == ':' && special::open_shortcode(&format!("{kana}:")) == Some(kana.len())
+            };
+        (continues_url || starts_scheme || spelling || shortcode) && self.handle(conv, Key::Char(ch))
     }
 
     /// Ends a word typed after Shift once Japanese follows it: when the
@@ -1114,6 +1177,15 @@ impl Session {
     }
 
     fn handle_composing(&mut self, conv: &Converter, key: Key) -> bool {
+        // An unfinished shortcode (:chuui) is romaji after all once another
+        // key ends it.
+        if self.options.emoji
+            && !self.comp.literal
+            && !matches!(key, Key::Char(_) | Key::Backspace)
+            && self.comp.reopen_shortcode()
+        {
+            self.refresh(conv);
+        }
         let empty = self.comp.is_empty();
         match key {
             Key::KanaVariant => self.comp.cycle_kana_variant(),
@@ -1123,6 +1195,9 @@ impl Session {
                 true
             }
             Key::Char(c) if !c.is_control() => {
+                if self.options.emoji && self.comp.continue_shortcode(c) {
+                    return true;
+                }
                 if c.is_ascii_alphabetic() {
                     self.comp.resume_romaji();
                 }
@@ -1143,6 +1218,9 @@ impl Session {
                     self.comp.before = std::mem::take(&mut self.comp.raw);
                     self.comp.composer.clear();
                     self.comp.literal = true;
+                }
+                if c == ':' && self.options.emoji && !self.comp.literal {
+                    self.comp.start_shortcode();
                 }
                 true
             }

@@ -117,6 +117,9 @@ try {
     # (assets/licenses\x.txt), which AssetManager cannot open, so they are
     # added here with explicit names.
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$root\assets\licenses\sudachidict.txt", 'assets/licenses/sudachidict.txt') | Out-Null
+    foreach ($license in 'gemoji.txt', 'emoji-data.txt') {
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$root\assets\licenses\$license", "assets/licenses/$license") | Out-Null
+    }
     $bad = @($zip.Entries | Where-Object { $_.FullName.Contains('\') } | ForEach-Object FullName)
     if ($bad) { throw "APK entries with a backslash: $($bad -join ', ')" }
 } finally { $zip.Dispose() }
