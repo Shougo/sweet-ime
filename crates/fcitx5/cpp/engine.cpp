@@ -768,6 +768,11 @@ void SweetEngine::updateUI(fcitx::InputContext *ic, SweetContext *ctx) {
     } else {
         panel.setPreedit(text);
     }
+    // The typed keys (konnnitiha) above the candidates, like on Windows.
+    const char *typed = sweet_typed_input(ctx);
+    if (typed && typed[0] != ' ') {
+        panel.setAuxUp(fcitx::Text(typed));
+    }
 
     const uint32_t n = sweet_candidate_count(ctx);
     if (n > 0) {

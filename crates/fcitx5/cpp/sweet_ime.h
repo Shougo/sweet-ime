@@ -83,6 +83,8 @@ void sweet_feedback_flush(void);
 
 const char *sweet_commit_text(SweetContext *ctx);
 const char *sweet_preedit_text(SweetContext *ctx);
+/* The keys typed for the reading, or "" unless show_typed_input is on in a non-private field. */
+const char *sweet_typed_input(SweetContext *ctx);
 uint32_t sweet_preedit_caret(SweetContext *ctx);
 uint32_t sweet_preedit_span_count(SweetContext *ctx);
 void sweet_preedit_span(SweetContext *ctx, uint32_t i, uint32_t *start, uint32_t *end, uint32_t *attr);

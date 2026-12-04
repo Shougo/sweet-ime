@@ -633,6 +633,20 @@ impl eframe::App for App {
                                         toggle(ui, &mut self.opts.gaming_mode).changed();
                                 },
                             );
+                            setting_divider(ui);
+                            setting_row(
+                                ui,
+                                "候補の行間",
+                                "候補ウィンドウの行と行の間隔です（0〜16px）。",
+                                |ui| {
+                                    let mut gap =
+                                        self.opts.candidate_row_gap as f32 / 10.0;
+                                    if sweet_ui::slider(ui, egui::Slider::new(&mut gap, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
+                                        self.opts.candidate_row_gap = (gap * 10.0).round() as u16;
+                                        display_changed = true;
+                                    }
+                                },
+                            );
                             #[cfg(not(windows))]
                             {
                                 setting_divider(ui);
@@ -658,20 +672,6 @@ impl eframe::App for App {
                                             self.opts.candidate_selection_corner_radius as f32 / 10.0;
                                         if sweet_ui::slider(ui, egui::Slider::new(&mut radius, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
                                             self.opts.candidate_selection_corner_radius = (radius * 10.0).round() as u16;
-                                            display_changed = true;
-                                        }
-                                    },
-                                );
-                                setting_divider(ui);
-                                setting_row(
-                                    ui,
-                                    "候補の行間",
-                                    "候補ウィンドウの行と行の間隔です（0〜16px）。",
-                                    |ui| {
-                                        let mut gap =
-                                            self.opts.candidate_row_gap as f32 / 10.0;
-                                        if sweet_ui::slider(ui, egui::Slider::new(&mut gap, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
-                                            self.opts.candidate_row_gap = (gap * 10.0).round() as u16;
                                             display_changed = true;
                                         }
                                     },
@@ -1165,27 +1165,24 @@ impl App {
         {
             section_header(ui, "表示と操作");
             card_group(ui, |ui| {
-                #[cfg(windows)]
-                {
-                    setting_row(
-                        ui,
-                        "入力した文字を表示",
-                        "「こんにちは」の近くに、打ったローマ字（konnnitiha）を表示します。",
-                        |ui| {
-                            changed |= toggle(ui, &mut self.opts.show_typed_input).changed();
-                        },
-                    );
-                    setting_divider(ui);
-                    setting_row(
-                        ui,
-                        "確定の取り消し",
-                        "確定した直後に Ctrl+Backspace を押すと、確定前の読みに戻します。",
-                        |ui| {
-                            changed |= toggle(ui, &mut self.opts.undo_commit).changed();
-                        },
-                    );
-                    setting_divider(ui);
-                }
+                setting_row(
+                    ui,
+                    "入力した文字を表示",
+                    "「こんにちは」の近くに、打ったローマ字（konnnitiha）を表示します。",
+                    |ui| {
+                        changed |= toggle(ui, &mut self.opts.show_typed_input).changed();
+                    },
+                );
+                setting_divider(ui);
+                setting_row(
+                    ui,
+                    "確定の取り消し",
+                    "確定した直後に Ctrl+Backspace を押すと、確定前の読みに戻します。",
+                    |ui| {
+                        changed |= toggle(ui, &mut self.opts.undo_commit).changed();
+                    },
+                );
+                setting_divider(ui);
                 setting_row(
                     ui,
                     "入力モードを表示",
