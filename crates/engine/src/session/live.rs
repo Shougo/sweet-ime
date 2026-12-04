@@ -391,7 +391,10 @@ impl Session {
             }
             // When live conversion turns hiragana into kanji, keep the plain
             // hiragana reading available in suggestions so users can pick it directly.
+            // Alone it is no prediction: a list that held only the reading
+            // switched with the full list on every key of a sentence.
             if !reading.is_empty()
+                && !c.suggestions.is_empty()
                 && shown != reading
                 && !c.suggestions.iter().any(|s| s == reading)
             {

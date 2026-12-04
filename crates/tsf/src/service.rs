@@ -51,7 +51,9 @@ struct State {
     typed_input_allowed: bool,
     feedback_consent: Option<sweet_engine::alpha_feedback::Consent>,
     window: Option<CandidateWindow>,
-    bitmap_candidates: bool,
+    /// Create the candidate window when it is first shown, owned by the
+    /// host window (immersive hosts and Windows Search).
+    window_on_first_use: bool,
     candidate_font: String,
     /// GUID atoms for [input, converted, focused] display attributes.
     atoms: [i32; 3],
@@ -796,11 +798,11 @@ impl TextService_Impl {
 
 /// Creates the candidate window with its handlers. The closures keep the
 /// service alive; Deactivate drops the window, which breaks the cycle.
-fn make_window(
-    this: &ComObject<TextService>,
-    owner: Option<HWND>,
-    bitmap_popup: bool,
-) -> Option<CandidateWindow> {
+fn make_window(this: &ComObject<TextService>, owner: Option<HWND>) -> Option<CandidateWindow> {
+    // Every list is a bitmap shown with UpdateLayeredWindow, which moves,
+    // resizes and redraws it at once. Drawn to the window itself, a list that
+    // changed size while typing showed a frame of the new size unpainted.
+    let bitmap_popup = true;
     let w = CandidateWindow::new(owner, bitmap_popup)
         .inspect_err(|e| {
             crate::debug_log!(
@@ -948,9 +950,9 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 st.app_off = app_mode == AppMode::Off;
                 let imm = st.thread_mgr.as_ref().is_some_and(immersive);
                 crate::debug_log!("activate: immersive={imm}");
-                st.bitmap_candidates = imm || windows_search();
-                if st.window.is_none() && !st.bitmap_candidates {
-                    st.window = make_window(&this, None, false);
+                st.window_on_first_use = imm || windows_search();
+                if st.window.is_none() && !st.window_on_first_use {
+                    st.window = make_window(&this, None);
                 }
             }
             // Taskbar indicator ("あ" / "A"). The menu handler holds the
