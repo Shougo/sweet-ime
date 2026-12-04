@@ -651,6 +651,20 @@ impl eframe::App for App {
                                 setting_divider(ui);
                                 setting_row(
                                     ui,
+                                    "選択行の角丸",
+                                    "選択行（ハイライト）の四隅の丸みです（0〜16px）。",
+                                    |ui| {
+                                        let mut radius =
+                                            self.opts.candidate_selection_corner_radius as f32 / 10.0;
+                                        if sweet_ui::slider(ui, egui::Slider::new(&mut radius, 0.0..=16.0).step_by(0.1).suffix("px")).changed() {
+                                            self.opts.candidate_selection_corner_radius = (radius * 10.0).round() as u16;
+                                            display_changed = true;
+                                        }
+                                    },
+                                );
+                                setting_divider(ui);
+                                setting_row(
+                                    ui,
                                     "枠線の太さ",
                                     "候補ウィンドウの枠線の太さです（0.5〜3.0px）。",
                                     |ui| {

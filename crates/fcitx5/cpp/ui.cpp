@@ -109,7 +109,6 @@ constexpr double SLIDE_MS = 70.0;
 constexpr double RESIZE_MS = 110.0;
 constexpr double REFADE_AFTER_MS = 600.0;
 constexpr double SHADOW_PAD = 6.0;
-constexpr double HIGHLIGHT_RADIUS = 5.0;
 constexpr double MIN_PANEL_W = 148.0;
 // A panel with only aux up, such as the input mode after a switch, is a small
 // badge around the text, like the mode indicator on Windows.
@@ -560,7 +559,7 @@ public:
             const auto &hr = itemRects_[hoverIndex_];
             const double hw = prefs_.vertical ? innerWClip : hr.w;
             roundedRectPath(cr, hr.x, hr.y, hw, hr.h,
-                            std::min(HIGHLIGHT_RADIUS, theme_.corner_radius * 0.6));
+                            theme_.selection_corner_radius);
             cairo_set_source_rgba(cr, theme_.hover[0] / 255.0, theme_.hover[1] / 255.0,
                                   theme_.hover[2] / 255.0, theme_.hover_alpha * 0.55 * fade);
             cairo_fill(cr);
@@ -573,7 +572,7 @@ public:
                 pill.w = innerWClip;
             }
             roundedRectPath(cr, pill.x, pill.y, pill.w, pill.h,
-                            std::min(HIGHLIGHT_RADIUS, theme_.corner_radius * 0.6));
+                            theme_.selection_corner_radius);
             cairo_set_source_rgba(cr, theme_.hover[0] / 255.0, theme_.hover[1] / 255.0,
                                   theme_.hover[2] / 255.0, theme_.hover_alpha * fade);
             cairo_fill(cr);
