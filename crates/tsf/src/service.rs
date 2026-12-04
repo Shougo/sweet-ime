@@ -1215,6 +1215,11 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
                     i.hide();
                 }
             }
+            // An application that is not in front keeps only the shared
+            // model weights, not the model's caches (about 10 MB).
+            if let Some(conv) = crate::loaded_converter() {
+                conv.release_memory();
+            }
             Ok(())
         });
         Ok(())
