@@ -310,6 +310,16 @@ pub unsafe extern "C" fn sweet_preedit_text(p: *mut SweetContext) -> *const c_ch
     unsafe { ctx(p) }.snap.preedit.as_ptr()
 }
 
+/// The keys typed for the reading (empty unless `show_typed_input` is on
+/// and the field is not private).
+///
+/// # Safety
+/// `p` is a live context.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sweet_typed_input(p: *mut SweetContext) -> *const c_char {
+    unsafe { ctx(p) }.snap.typed.as_ptr()
+}
+
 /// Caret position in bytes.
 ///
 /// # Safety
@@ -459,6 +469,10 @@ pub unsafe extern "C" fn sweet_ui_load_theme(out: *mut SweetUiTheme) {
         },
         || {
             let opts = sweet_engine::paths::load_options();
+            // This addon has its own copy of the load monitor.
+            sweet_engine::system_load::set_enabled(opts.auto_low_load);
+            let low_load =
+                opts.auto_low_load && sweet_engine::system_load::state().is_low_load();
             let c = if opts.theme == sweet_engine::Theme::Custom {
                 sweet_engine::paths::load_user_theme().colors()
             } else {
@@ -483,8 +497,8 @@ pub unsafe extern "C" fn sweet_ui_load_theme(out: *mut SweetUiTheme) {
                     sweet_engine::theme::MAX_PANEL_PADDING,
                 ),
                 dark: c.dark,
-                gaming_mode: opts.gaming_mode,
-                window_fade: opts.window_fade,
+                gaming_mode: opts.gaming_mode && !low_load,
+                window_fade: opts.window_fade && !low_load,
                 corner_radius: opts.candidate_corner_radius as f32,
                 border_width: opts.candidate_border_width as f32 / 10.0,
                 shadow: opts.candidate_shadow as f32 / 100.0,
