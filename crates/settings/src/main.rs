@@ -713,149 +713,152 @@ impl eframe::App for App {
                         #[cfg(not(target_os = "macos"))]
                         {
                             section_header(ui, "テーマファイル");
-                            // The candidate window's shape settings only draw on Linux.
-                            #[cfg(windows)]
-                            let (about, appearance_label) = (
-                                "テーマ、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
-                                "外観（テーマとユーザーテーマ）",
-                            );
-                            #[cfg(not(windows))]
-                            let (about, appearance_label) = (
-                                "候補ウィンドウの形、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
-                                "外観（候補ウィンドウの形とユーザーテーマ）",
-                            );
-                            ui.label(RichText::new(about).small().weak());
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.theme_file)
-                                    .hint_text("ファイルのパス")
-                                    .desired_width(f32::INFINITY),
-                            );
-                            let path = self.theme_file.trim().trim_matches('"').to_string();
-                            let mut export_typed = false;
-                            let mut export_dialog = false;
-                            let mut import_typed = false;
-                            let mut import_dialog = false;
-                            ui.horizontal_wrapped(|ui| {
-                                ui.checkbox(&mut self.theme_file_appearance, appearance_label);
-                                ui.checkbox(&mut self.theme_file_presets, "保存したテーマ");
-                            });
-                            let selection = sweet_engine::theme_bundle::Selection {
-                                appearance: self.theme_file_appearance,
-                                presets: self.theme_file_presets,
-                            };
-                            let nothing_selected = !selection.appearance && !selection.presets;
-                            ui.horizontal_wrapped(|ui| {
-                                egui::ComboBox::from_id_salt("theme_file_export")
-                                    .selected_text("エクスポート")
-                                    .show_ui(ui, |ui| {
-                                        export_typed =
-                                            ui.selectable_label(false, "このファイルに上書き保存").clicked();
-                                        export_dialog =
-                                            ui.selectable_label(false, "場所を選択して保存").clicked();
-                                    });
-                                egui::ComboBox::from_id_salt("theme_file_import")
-                                    .selected_text("インポート")
-                                    .show_ui(ui, |ui| {
-                                        import_typed =
-                                            ui.selectable_label(false, "このファイルから読み込み").clicked();
-                                        import_dialog =
-                                            ui.selectable_label(false, "場所を選択して読み込み").clicked();
-                                    });
-                            });
-                            // The file for the option chosen this frame; `None` when the dialog was cancelled.
-                            let request = if export_typed {
-                                Some((true, Some(std::path::PathBuf::from(&path))))
-                            } else if export_dialog {
-                                Some((true, theme_file_save_dialog()))
-                            } else if import_typed {
-                                Some((false, Some(std::path::PathBuf::from(&path))))
-                            } else if import_dialog {
-                                Some((false, theme_file_open_dialog()))
-                            } else {
-                                None
-                            };
-                            if let Some((export, file)) = request {
-                                match file {
-                                    Some(_) if nothing_selected => {
-                                        self.theme_file_message = Some((
-                                            "書き出す・読み込む項目を選んでください。".to_string(),
-                                            false,
-                                        ));
-                                    }
-                                    Some(file) if !file.as_os_str().is_empty() => {
-                                        if export {
-                                            self.theme_file_message =
-                                                Some(match paths::export_theme(&file, selection) {
-                                                    Ok(()) => (
+                            card_frame(ui).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                // The candidate window's shape settings only draw on Linux.
+                                #[cfg(windows)]
+                                let (about, appearance_label) = (
+                                    "テーマ、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
+                                    "外観（テーマとユーザーテーマ）",
+                                );
+                                #[cfg(not(windows))]
+                                let (about, appearance_label) = (
+                                    "候補ウィンドウの形、ユーザーテーマ、保存したテーマを1つのファイルに書き出し、読み込みます。",
+                                    "外観（候補ウィンドウの形とユーザーテーマ）",
+                                );
+                                ui.label(RichText::new(about).small().weak());
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.theme_file)
+                                        .hint_text("ファイルのパス")
+                                        .desired_width(f32::INFINITY),
+                                );
+                                let path = self.theme_file.trim().trim_matches('"').to_string();
+                                let mut export_typed = false;
+                                let mut export_dialog = false;
+                                let mut import_typed = false;
+                                let mut import_dialog = false;
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.checkbox(&mut self.theme_file_appearance, appearance_label);
+                                    ui.checkbox(&mut self.theme_file_presets, "保存したテーマ");
+                                });
+                                let selection = sweet_engine::theme_bundle::Selection {
+                                    appearance: self.theme_file_appearance,
+                                    presets: self.theme_file_presets,
+                                };
+                                let nothing_selected = !selection.appearance && !selection.presets;
+                                ui.horizontal_wrapped(|ui| {
+                                    egui::ComboBox::from_id_salt("theme_file_export")
+                                        .selected_text("エクスポート")
+                                        .show_ui(ui, |ui| {
+                                            export_typed =
+                                                ui.selectable_label(false, "このファイルに上書き保存").clicked();
+                                            export_dialog =
+                                                ui.selectable_label(false, "場所を選択して保存").clicked();
+                                        });
+                                    egui::ComboBox::from_id_salt("theme_file_import")
+                                        .selected_text("インポート")
+                                        .show_ui(ui, |ui| {
+                                            import_typed =
+                                                ui.selectable_label(false, "このファイルから読み込み").clicked();
+                                            import_dialog =
+                                                ui.selectable_label(false, "場所を選択して読み込み").clicked();
+                                        });
+                                });
+                                // The file for the option chosen this frame; `None` when the dialog was cancelled.
+                                let request = if export_typed {
+                                    Some((true, Some(std::path::PathBuf::from(&path))))
+                                } else if export_dialog {
+                                    Some((true, theme_file_save_dialog()))
+                                } else if import_typed {
+                                    Some((false, Some(std::path::PathBuf::from(&path))))
+                                } else if import_dialog {
+                                    Some((false, theme_file_open_dialog()))
+                                } else {
+                                    None
+                                };
+                                if let Some((export, file)) = request {
+                                    match file {
+                                        Some(_) if nothing_selected => {
+                                            self.theme_file_message = Some((
+                                                "書き出す・読み込む項目を選んでください。".to_string(),
+                                                false,
+                                            ));
+                                        }
+                                        Some(file) if !file.as_os_str().is_empty() => {
+                                            if export {
+                                                self.theme_file_message =
+                                                    Some(match paths::export_theme(&file, selection) {
+                                                        Ok(()) => (
+                                                            format!(
+                                                                "テーマを書き出しました: {}",
+                                                                file.display()
+                                                            ),
+                                                            true,
+                                                        ),
+                                                        Err(e) => {
+                                                            (format!("書き出せませんでした: {e}"), false)
+                                                        }
+                                                    });
+                                            } else {
+                                                // Reload even when the import failed part way, so that the window never
+                                                // writes back the values it had before.
+                                                let result = paths::import_theme(&file, selection);
+                                                self.opts = paths::load_options();
+                                                self.user_theme = paths::load_user_theme();
+                                                match paths::load_saved_user_themes() {
+                                                    Ok(themes) => {
+                                                        self.saved_user_themes = themes;
+                                                        self.saved_user_themes_error = None;
+                                                    }
+                                                    Err(e) => {
+                                                        self.saved_user_themes_error = Some(e.to_string());
+                                                    }
+                                                }
+                                                #[cfg(not(windows))]
+                                                fcitx_theme::reload_sweetui();
+                                                self.theme_file_message = Some(match result {
+                                                    // The input method reads the saved theme when an
+                                                    // app gets focus, as after a theme change here.
+                                                    #[cfg(windows)]
+                                                    Ok(summary) if selection.appearance => (
                                                         format!(
-                                                            "テーマを書き出しました: {}",
-                                                            file.display()
+                                                            "{} アプリを切り替えると反映されます。",
+                                                            import_message(summary)
                                                         ),
                                                         true,
                                                     ),
-                                                    Err(e) => {
-                                                        (format!("書き出せませんでした: {e}"), false)
+                                                    #[cfg(not(windows))]
+                                                    Ok(summary) if selection.appearance => {
+                                                        // Apply the look to fcitx5 the same way the color theme gallery does,
+                                                        // so that classicui changes too.
+                                                        match fcitx_theme::apply(self.opts.theme, &self.user_theme) {
+                                                            Ok(()) => (format!("{} fcitx5 に反映しました。", import_message(summary)), true),
+                                                            Err(e) => (format!("読み込みましたが、fcitx5 に反映できませんでした: {e}"), false),
+                                                        }
                                                     }
+                                                    Ok(summary) => (import_message(summary), true),
+                                                    Err(e) => (format!("読み込めませんでした: {e}"), false),
                                                 });
-                                        } else {
-                                            // Reload even when the import failed part way, so that the window never
-                                            // writes back the values it had before.
-                                            let result = paths::import_theme(&file, selection);
-                                            self.opts = paths::load_options();
-                                            self.user_theme = paths::load_user_theme();
-                                            match paths::load_saved_user_themes() {
-                                                Ok(themes) => {
-                                                    self.saved_user_themes = themes;
-                                                    self.saved_user_themes_error = None;
-                                                }
-                                                Err(e) => {
-                                                    self.saved_user_themes_error = Some(e.to_string());
-                                                }
                                             }
-                                            #[cfg(not(windows))]
-                                            fcitx_theme::reload_sweetui();
-                                            self.theme_file_message = Some(match result {
-                                                // The input method reads the saved theme when an
-                                                // app gets focus, as after a theme change here.
-                                                #[cfg(windows)]
-                                                Ok(summary) if selection.appearance => (
-                                                    format!(
-                                                        "{} アプリを切り替えると反映されます。",
-                                                        import_message(summary)
-                                                    ),
-                                                    true,
-                                                ),
-                                                #[cfg(not(windows))]
-                                                Ok(summary) if selection.appearance => {
-                                                    // Apply the look to fcitx5 the same way the color theme gallery does,
-                                                    // so that classicui changes too.
-                                                    match fcitx_theme::apply(self.opts.theme, &self.user_theme) {
-                                                        Ok(()) => (format!("{} fcitx5 に反映しました。", import_message(summary)), true),
-                                                        Err(e) => (format!("読み込みましたが、fcitx5 に反映できませんでした: {e}"), false),
-                                                    }
-                                                }
-                                                Ok(summary) => (import_message(summary), true),
-                                                Err(e) => (format!("読み込めませんでした: {e}"), false),
-                                            });
                                         }
+                                        Some(_) => {
+                                            self.theme_file_message = Some((
+                                                "ファイルのパスを入力してください。".to_string(),
+                                                false,
+                                            ));
+                                        }
+                                        None => {}
                                     }
-                                    Some(_) => {
-                                        self.theme_file_message = Some((
-                                            "ファイルのパスを入力してください。".to_string(),
-                                            false,
-                                        ));
-                                    }
-                                    None => {}
                                 }
-                            }
-                            if let Some((msg, ok)) = &self.theme_file_message {
-                                let color = if *ok {
-                                    ui.visuals().weak_text_color()
-                                } else {
-                                    ui.visuals().error_fg_color
-                                };
-                                ui.label(RichText::new(msg).small().color(color));
-                            }
+                                if let Some((msg, ok)) = &self.theme_file_message {
+                                    let color = if *ok {
+                                        ui.visuals().weak_text_color()
+                                    } else {
+                                        ui.visuals().error_fg_color
+                                    };
+                                    ui.label(RichText::new(msg).small().color(color));
+                                }
+                            });
                         }
 
                         let mut save_ok = true;
