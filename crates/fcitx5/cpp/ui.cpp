@@ -815,9 +815,9 @@ private:
             double y = SHADOW_PAD + contentPad + headH;
             for (const auto &sz : itemSizes) {
                 itemRects_.push_back({SHADOW_PAD + contentPad, y, innerW, sz.second});
-                y += sz.second + 2.0;
+                y += sz.second + theme_.row_gap;
             }
-            if (!itemSizes.empty()) y -= 2.0;
+            if (!itemSizes.empty()) y -= theme_.row_gap;
             cardW = innerW + 2.0 * contentPad;
             cardH = (y - SHADOW_PAD) + footH + contentPad;
         } else {
