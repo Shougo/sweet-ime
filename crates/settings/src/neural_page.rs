@@ -1079,9 +1079,9 @@ impl App {
             setting_row(
                 ui,
                 "ライブ変換の待機時間（デバウンス）",
-                "高速入力時のちらつきを抑えるため、AI ライブ変換を始める前に少し待ちます。0 ms でオフ。",
+                "高速入力時のちらつきを抑えるため、AI ライブ変換を始める前に少し待ちます。0 ms でオフ。AI 変換と、入力ページのライブ変換がオンのときに使います。",
                 |ui| {
-                    ui.add_enabled_ui(self.opts.live_conversion, |ui| {
+                    ui.add_enabled_ui(self.opts.neural && self.opts.live_conversion, |ui| {
                         ui.spacing_mut().slider_width = 140.0;
                         let resp = sweet_ui::slider(
                             ui,
