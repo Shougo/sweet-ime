@@ -199,6 +199,13 @@ ic.focus_out()
 pump(0.2)
 ic.focus_in()
 pump(0.2)
-check("focus out ends the composition", state["preedit"], "")
+check("focus out commits the composition", (state["commit"], state["preedit"]), ("かな", ""))
+
+clear()
+# The last n is still pending romaji; the commit resolves it.
+type_str("nihon")
+ic.reset()
+pump(0.2)
+check("reset commits the composition", (state["commit"], state["preedit"]), ("日本", ""))
 
 sys.exit(1 if failures else 0)

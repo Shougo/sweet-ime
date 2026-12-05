@@ -8,7 +8,8 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(IBUS REQUIRED IMPORTED_TARGET ibus-1.0>=1.5.0)
+# Input purposes and IBusEngineClass::set_content_type need IBus 1.5.4.
+pkg_check_modules(IBUS REQUIRED IMPORTED_TARGET ibus-1.0>=1.5.4)
 find_package(Threads REQUIRED)
 
 set(SWEET_DATADIR "${CMAKE_INSTALL_FULL_DATADIR}/sweet-ime" CACHE PATH "Where system.dict is installed")
