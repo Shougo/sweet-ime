@@ -17,6 +17,7 @@ body:
         - 全プラットフォーム
         - Windows
         - Linux (fcitx5)
+        - Linux (IBus)
         - Android
         - macOS
         - 特になし

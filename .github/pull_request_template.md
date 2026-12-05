@@ -4,7 +4,7 @@
 
 ## 影響範囲
 
-<!-- Windows / Linux (fcitx5) / macOS / Android / 共通エンジン / ドキュメントなど -->
+<!-- Windows / Linux (fcitx5・IBus) / macOS / Android / 共通エンジン / ドキュメントなど -->
 
 ## 確認したこと
 
