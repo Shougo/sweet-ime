@@ -66,7 +66,7 @@ fn actions(ui: &mut egui::Ui, u: &mut Updater, r: &Release) {
 const INSTALLED: &str = if cfg!(target_os = "macos") {
     "更新しました。ログアウトして再ログインすると反映されます。"
 } else {
-    "更新して fcitx5 を再起動しました。設定アプリは開き直すと新しいバージョンになります。"
+    "更新しました。設定アプリは開き直すと新しいバージョンになります。IBus は再ログインすると反映されます。"
 };
 
 fn downloading(ui: &mut egui::Ui, u: &Updater, r: &Release) {
@@ -121,7 +121,7 @@ pub fn section(ui: &mut egui::Ui, u: &mut Updater, auto: &mut bool) -> bool {
     #[cfg(target_os = "macos")]
     const DESC: &str = "設定アプリを開いたときに GitHub で新しいバージョンを確認します。";
     #[cfg(not(any(windows, target_os = "macos")))]
-    const DESC: &str = "設定アプリを開いたときと、fcitx5 が起動したとき(1 日 1 回まで)に GitHub で新しいバージョンを確認し、デスクトップに通知します。";
+    const DESC: &str = "設定アプリを開いたときと、fcitx5 または Sweet IME の IBus エンジンが起動したとき(1 日 1 回まで)に GitHub で新しいバージョンを確認し、デスクトップに通知します。";
     let mut changed = false;
     card(ui, "アップデートを自動で確認", DESC, |ui| changed = toggle(ui, auto).changed());
     card(

@@ -27,10 +27,16 @@ Mozc `evaluation.tsv`（397 件）では、ラティスのみ **76.8%** に対�
 - **ホットスワップ更新**: 起動中のアプリごとに 1 回まで、アプリを再起動せずに新しいコアへ切り替えられます（それ以降の更新はアプリ再起動で反映）。
 - **インストーラーのプレビュー**: `SweetIME-Setup.exe --preview` でシステムを変更せずに画面を確認できます。
 
-### Linux (fcitx5)
-- **インストーラーのオプション**: `install.sh` は `--prefix <dir>`、`--addon-dir <dir>`、`--uninstall` に対応しています。
-- **自動更新**: fcitx5 の起動時に 1 日 1 回まで新しいリリースを確認し、デスクトップ通知（`notify-send`）で知らせます。通知または設定アプリの **更新する** を選ぶと、アーカイブをダウンロードして署名付き SHA-256 を検証し、`pkexec`（polkit）経由で同じ場所へ `install.sh` を実行して fcitx5 を再起動します。
+### Linux
+
+- **IBus**: 候補ウィンドウの見た目は IBus またはデスクトップ環境が管理します。
+- **IBus のコンポーネントの場所**: 標準インストールでは通常 `/usr/share/ibus/component` に `sweetime.xml` を置きます。配置先を指定するには `sudo ./install.sh --ibus-component-dir /path/to/ibus/component` を使います。`--prefix` で標準以外のインストール先を指定した場合、XML の既定の配置先はその配下の `share/ibus/component` です。IBus の検索先に合わせて `--ibus-component-dir` を指定するか、セッションの `IBUS_COMPONENT_PATH` に標準の検索先と追加のディレクトリをコロン区切りで設定してください。アンインストール時はインストール時のオプションに `--uninstall` を加えます。
+
+- **インストーラーのオプション**: `install.sh` は `--prefix <dir>`、`--addon-dir <dir>`（fcitx5）、`--ibus-component-dir <dir>`、`--uninstall` に対応しています。
+- **自動更新**: fcitx5 または Sweet IME の IBus エンジンの起動時に 1 日 1 回まで新しいリリースを確認し、デスクトップ通知（`notify-send`）で知らせます。通知または設定アプリの **更新する** を選ぶと、アーカイブの署名付き SHA-256 を検証し、`pkexec`（polkit）経由で `install.sh` を実行して同じ場所にインストールします。実行中の fcitx5 は自動で再起動します。IBus は再ログインすると更新が反映されます。
 - **Nix Flake / NixOS**: Flake と Cachix の設定は [README](../README.md#インストール) を参照してください。NixOS 以外で Nix を使う場合は `cachix use sweet-ime && nix build github:frost-1256/sweet-ime` で `./result` にビルドできます。Nix ビルドはリリース通知のみ行い自動更新はしません。
+
+### Linux (fcitx5)
 
 - **GNOME（Wayland）**: GNOME には `wlr-layer-shell` がないため、候補ウィンドウは Sweet IME 独自のものではなく [Input Method Panel (KIMPanel)](https://extensions.gnome.org/extension/261/kimpanel/) GNOME Shell 拡張機能または fcitx5 の classicui で表示されます。そのため Sweet IME の候補ウィンドウテーマは適用されません。
 - **Ubuntu（Snap 版 Firefox）**: 既定の Snap 版 Firefox では、どの fcitx5 IME でも変換中文字列や確定文字が出ない・候補がウィンドウ左上に寄る問題が起きることがあります。[Mozilla の APT リポジトリ](https://support.mozilla.org/kb/install-firefox-linux) から `.deb` 版を導入してください。

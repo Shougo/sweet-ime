@@ -445,6 +445,10 @@ jobs:
         if: needs.changes.outputs.linux == 'true'
         run: nix develop --no-update-lock-file .#fcitx5-test --command sh crates/fcitx5/tests/run-dbus-harness.sh result
 
+      - name: Run the installed IBus engine harness
+        if: needs.changes.outputs.linux == 'true'
+        run: nix develop --no-update-lock-file .#ibus-test --command sh crates/ibus/tests/run-ibus-harness.sh result
+
       - name: Publish the tested Linux package to Cachix
         if: github.event_name == 'push' && steps.cachix.outcome == 'success'
         continue-on-error: true
@@ -532,16 +536,17 @@ jobs:
           SWEET_IME_ALPHA_FEEDBACK_URL: ${{ vars.SWEET_IME_ALPHA_FEEDBACK_URL }}
         run: bash scripts/package-linux.sh "${{ matrix.arch }}" "out/SweetIME-Linux-${{ matrix.arch }}.tar.gz"
 
-      - name: Build and test the IBus engine
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      - name: Test IBus from the Linux binary archive
         run: |
-          prefix="$RUNNER_TEMP/ibus-prefix"
-          cmake -S crates/ibus -B target/ibus-cmake -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$prefix" -DSWEET_SETTINGS:STRING=sweet-settings
-          cmake --build target/ibus-cmake
-          cmake --install target/ibus-cmake
-          sh crates/ibus/tests/run-ibus-harness.sh "$prefix" data/system.dict
+          tar -C "$RUNNER_TEMP" -xzf "out/SweetIME-Linux-${{ matrix.arch }}.tar.gz"
+          installer="$RUNNER_TEMP/sweet-ime-linux-${{ matrix.arch }}/install.sh"
+          prefix="$RUNNER_TEMP/Sweet IME's & test"
+          bash "$installer" --prefix "$prefix"
+          sh crates/ibus/tests/run-ibus-harness.sh "$prefix"
+          bash "$installer" --prefix "$prefix" --uninstall
+          test ! -e "$prefix/share/ibus/component/sweetime.xml"
+          test ! -e "$prefix/libexec/ibus-engine-sweetime"
+          test ! -e "$prefix/libexec/ibus-engine-sweetime.bin"
 
       - name: Store the Linux package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

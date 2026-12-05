@@ -6,7 +6,7 @@ Sweet IME is a Rust 2024 workspace for Windows, Linux (fcitx5), and Android.
 
 - `crates/engine` contains the shared conversion engine and input session. `crates/zenz` implements neural reranking. The `dictc` and `cli` crates compile dictionaries and evaluate conversions.
 - `crates/tsf` implements Windows TSF and the candidate window as `sweet_tsf_core.dll`. The registered entry DLL in `crates/tsf-shim` loads the core named in `core.txt` and switches running apps to a new core on focus.
-- `crates/fcitx5` contains the Linux addon's Rust C ABI and CMake-built C++ frontend. `flake.nix` packages the addon, dictionary, and settings app.
+- `crates/fcitx5` contains the Linux addon's Rust C ABI and CMake-built C++ frontend. The Nix flake and Linux tarballs package both frontends, the dictionary, and the settings app.
 - `crates/ibus` contains the IBus engine, a C frontend on libibus over the same Rust C ABI. IBus draws its candidate window, so the Sweet IME look does not apply there.
 - `crates/android` provides the Rust JNI bridge. `android/` contains the Android keyboard, settings, and APK build script.
 - The `settings` and `ui` crates provide the desktop settings app and shared widgets. `crates/installer` packages the Windows app.
@@ -19,7 +19,7 @@ Use stable Rust with MSVC on Windows. Run `rustup target add i686-pc-windows-msv
 
 - `powershell -ExecutionPolicy Bypass -File scripts/build.ps1` builds both DLLs, stages `dist/`, and verifies `out/SweetIME-Setup.exe`.
 - Build `data/system.dict` with `./scripts/build-dictionary.ps1 -Output data/system.dict` or copy it from `dist/system.dict`. Run `cargo test --locked --workspace --all-targets -- --test-threads=1` to match CI. Serial execution avoids CPU contention in dictionary-backed tests that exercise time-limited typo correction.
-- On Linux, `nix build` builds the fcitx5 addon, dictionary, and settings app. Run `nix develop --command sh crates/fcitx5/tests/run-dbus-harness.sh result` to check the addon in a private fcitx5 instance.
+- On Linux, `nix build` builds both frontends, the dictionary, and the settings app. Run `nix develop .#fcitx5-test --command sh crates/fcitx5/tests/run-dbus-harness.sh result` for fcitx5 or `nix develop .#ibus-test --command sh crates/ibus/tests/run-ibus-harness.sh result` for IBus.
 - Build the IBus engine with `cmake -S crates/ibus -B build-ibus` (needs `libibus-1.0-dev`). Install it and run `sh crates/ibus/tests/run-ibus-harness.sh <prefix> data/system.dict` to check it in a private ibus-daemon.
 - Build the Android APK with `powershell -ExecutionPolicy Bypass -File android/build.ps1`. Add `-Install` when testing on a connected device or emulator. See the README for the SDK and toolchain requirements.
 - After a release build, run `cargo run --locked --release -p sweet-tsf --example harness` for in-process Windows input checks. Set `SWEET_IME_DICT` and `SWEET_IME_ZENZ` to the generated dictionary and local model if needed.

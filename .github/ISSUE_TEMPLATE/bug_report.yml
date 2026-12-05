@@ -18,6 +18,7 @@ body:
       options:
         - Windows
         - Linux (fcitx5)
+        - Linux (IBus)
         - Android
         - macOS
     validations:

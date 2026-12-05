@@ -6,7 +6,7 @@
 
 <p align="center">
   軽くてプライベートな、ライブ変換・端末内 AI 変換対応の日本語入力（IME）<br>
-  <b>Windows</b>・<b>Linux (fcitx5)</b>・<b>macOS</b>・<b>Android</b> 対応
+  <b>Windows</b>・<b>Linux (fcitx5 / IBus)</b>・<b>macOS</b>・<b>Android</b> 対応
 </p>
 
 <p align="center">
@@ -28,11 +28,11 @@
 - **日本語モードのまま英語も自然に入力**<br>
   `Shift` から打ち始めれば英単語をそのまま入力でき、後ろに日本語が続くと自動で切り替わります（`Googlehakensaku` → `Googleは検索`）。文中の英単語（`korehabestdesu` → `これはベストです`）や URL もそのまま打てて、タイポも自動補正します。
 
-- **見た目を自由にカスタマイズ（Windows / Linux）**<br>
+- **見た目を自由にカスタマイズ（Windows / Linux の fcitx5）**<br>
   OS のライト/ダークやアクセントカラーに追従するほか、色や透過度を自由に変えたオリジナルテーマを保存できます。虹色に光るゲーミングモードも選べます。
 
 - **マルチプラットフォーム対応**<br>
-  Windows・Linux（fcitx5）・macOS・Android で同じ変換エンジンと操作感で使えます。
+  Windows・Linux（fcitx5 / IBus）・macOS・Android で共通の変換エンジンを使えます。
 
 ---
 
@@ -48,23 +48,39 @@
   `SweetIME-Android.apk` をインストールし、アプリからキーボードを有効にします。QWERTY・12キーフリック・ハードウェアキーボードに対応しています。
 
 <details>
-<summary><b>Linux（fcitx5）</b> — ビルド済みバイナリ / Nix Flake・Cachix</summary>
+<summary><b>Linux（fcitx5 / IBus）</b> — ビルド済みバイナリ / Nix Flake・Cachix</summary>
 <br>
 
 **ビルド済みバイナリ（Ubuntu / Arch / Fedora など）:**<br>
-`x86_64` または `aarch64` 向けの `.tar.gz` を展開して `sudo ./install.sh` を実行し、`fcitx5 -r` で再起動して `fcitx5-configtool` から **Sweet IME** を追加します。
+`x86_64` または `aarch64` 向けの `.tar.gz` に、fcitx5 アドオンと IBus エンジンが同梱されています。使う方の入力フレームワークをディストリビューションのパッケージマネージャーからインストールし、アーカイブを展開して `sudo ./install.sh` を実行します。
+
+- **fcitx5** — `fcitx5 -r` で再起動し、`fcitx5-configtool` から **Sweet IME** を追加します。
+- **IBus** — ログアウトして再ログインし、GNOME の **設定 → キーボード → 入力ソース**（その他のデスクトップでは `ibus-setup`）から **日本語 (Sweet IME)** を追加します。候補ウィンドウは IBus 側が描画します。
 
 **Nix Flake / NixOS（Cachix バイナリキャッシュ対応）:**
-```nix
-# flake.nix inputs
-sweet-ime.url = "github:frost-1256/sweet-ime";
+flake の inputs に `sweet-ime.url = "github:frost-1256/sweet-ime";` を追加し、使用する入力フレームワークを設定します。
 
-# NixOS / Home Manager
+fcitx5（NixOS / Home Manager）
+
+```nix
 i18n.inputMethod.fcitx5.addons = [
   inputs.sweet-ime.packages.${pkgs.system}.default
 ];
+```
 
-# Cachix バイナリキャッシュ（任意）
+IBus（NixOS）
+
+```nix
+i18n.inputMethod = {
+  enable = true;
+  type = "ibus";
+  ibus.engines = [ inputs.sweet-ime.packages.${pkgs.system}.default ];
+};
+```
+
+Cachix バイナリキャッシュ（任意）
+
+```nix
 nix.settings = {
   extra-substituters = [ "https://sweet-ime.cachix.org" ];
   extra-trusted-public-keys = [
@@ -72,7 +88,7 @@ nix.settings = {
   ];
 };
 ```
-Nix 版の更新は `nix flake update sweet-ime` を実行して再ビルドしてください。
+IBus は再ビルド後に再ログインし、入力ソースに追加します。Nix 版の更新は `nix flake update sweet-ime` を実行して再ビルドしてください。
 
 ※GNOME（Wayland）や Ubuntu の Snap 版 Firefox での注意点は [詳細ドキュメント](docs/ADVANCED.md) を参照してください。
 </details>
@@ -84,11 +100,11 @@ Nix 版の更新は `nix flake update sweet-ime` を実行して再ビルドし�
 - **zenz v3.1 xsmall**（約 100 MB）— 軽くて速い。ライブ変換におすすめ
 - **sweet-zenz v1.2 small**（約 380 MB）— 高精度。同音異義語や VRChat・技術用語・ネット用語に強い
 
-> 追加したモデルを反映するには、Windows は入力先アプリの再起動、Linux は `fcitx5 -r`、macOS は再ログインが必要です。
+> 追加したモデルを反映するには、Windows は入力先アプリの再起動、fcitx5 は `fcitx5 -r`、IBus と macOS は再ログインが必要です。
 
 ### 動作要件
 
-- **OS**: Windows 10/11（64bit）、macOS 15 以降、Linux（64bit・fcitx5）、Android 10 以降
+- **OS**: Windows 10/11（64bit）、macOS 15 以降、Linux（64bit・fcitx5 または IBus）、Android 10 以降
 - **CPU**: 64bit プロセッサ（AI 変換＋ライブ変換には 4 コア以上の比較的新しい CPU を推奨）
 - **メモリ**: 空き約 100 MB（辞書のみ）/ 約 250 MB（`xsmall`）/ 空き 512 MB 以上（`sweet-zenz v1.2 small`）
 - **ストレージ**: 空き約 100 MB（辞書のみ）/ 約 200 MB（`xsmall`）/ 約 500 MB（`sweet-zenz v1.2 small`）

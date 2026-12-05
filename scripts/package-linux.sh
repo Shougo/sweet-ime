@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Packages Sweet IME for Linux (fcitx5 addon, settings app, dictionary, themes,
+# Packages Sweet IME for Linux (fcitx5 addon, IBus engine, settings app, dictionary, themes,
 # icons, licenses, and an installer script) into a portable .tar.gz archive.
 #
 # Usage: scripts/package-linux.sh <arch> [output-tarball]
@@ -11,6 +11,7 @@ ARCH="${1:-$(uname -m)}"
 OUT="${2:-out/SweetIME-Linux-${ARCH}.tar.gz}"
 PREFIX="/usr/local"
 BUILD_DIR="${BUILD_DIR:-target/fcitx5-cmake}"
+IBUS_BUILD_DIR="${IBUS_BUILD_DIR:-target/ibus-cmake}"
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 
@@ -71,6 +72,15 @@ fi
 cmake --build "$BUILD_DIR" -j"$(nproc)"
 DESTDIR="$PKG_ROOT" cmake --install "$BUILD_DIR"
 
+cmake -S crates/ibus -B "$IBUS_BUILD_DIR" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+    -DCMAKE_INSTALL_LIBEXECDIR=libexec \
+    -DSWEET_DATADIR="${PREFIX}/share/sweet-ime" \
+    -DSWEET_SETTINGS:STRING=sweet-settings
+cmake --build "$IBUS_BUILD_DIR" -j"$(nproc)"
+DESTDIR="$PKG_ROOT" cmake --install "$IBUS_BUILD_DIR"
+
 # Flatten DESTDIR/$PREFIX into $PKG_ROOT/files so install.sh can target any prefix.
 mkdir -p "$PKG_ROOT/files"
 cp -a "$PKG_ROOT/${PREFIX#/}/." "$PKG_ROOT/files/"
@@ -105,8 +115,21 @@ fi
 # file. Drop them, but keep the symbol table so backtraces still name functions.
 strip --strip-debug \
     "$PKG_ROOT"/files/lib/fcitx5/*.so \
+    "$PKG_ROOT/files/libexec/ibus-engine-sweetime" \
     "$PKG_ROOT/files/bin/sweet-settings" \
     "$PKG_ROOT/files/bin/sweet-zenz-pack"
+
+# Resolve the dictionary and settings app relative to the installed engine,
+# including when install.sh is run with a custom prefix.
+mv "$PKG_ROOT/files/libexec/ibus-engine-sweetime" "$PKG_ROOT/files/libexec/ibus-engine-sweetime.bin"
+cat > "$PKG_ROOT/files/libexec/ibus-engine-sweetime" <<'EOF'
+#!/bin/sh
+set -eu
+prefix=$(CDPATH= cd -- "$(/usr/bin/dirname -- "$0")/.." && pwd -P)
+export SWEET_IME_DICT="${SWEET_IME_DICT:-$prefix/share/sweet-ime/system.dict}"
+export PATH="$prefix/bin:$PATH"
+exec "$prefix/libexec/ibus-engine-sweetime.bin" "$@"
+EOF
 
 cat > "$PKG_ROOT/install.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -115,6 +138,7 @@ set -euo pipefail
 PREFIX="/usr/local"
 CUSTOM_PREFIX=0
 ADDON_DIR=""
+IBUS_COMPONENT_DIR=""
 UNINSTALL=0
 
 while [ $# -gt 0 ]; do
@@ -128,12 +152,16 @@ while [ $# -gt 0 ]; do
             ADDON_DIR="$2"
             shift 2
             ;;
+        --ibus-component-dir)
+            IBUS_COMPONENT_DIR="$2"
+            shift 2
+            ;;
         --uninstall)
             UNINSTALL=1
             shift
             ;;
         -h|--help)
-            echo "Usage: $0 [--prefix /usr/local] [--addon-dir DIR] [--uninstall]"
+            echo "Usage: $0 [--prefix /usr/local] [--addon-dir DIR] [--ibus-component-dir DIR] [--uninstall]"
             exit 0
             ;;
         *)
@@ -168,9 +196,27 @@ if [ -z "$ADDON_DIR" ]; then
     ADDON_DIR="${PREFIX}/lib/fcitx5"
 fi
 
+# IBus does not use XDG_DATA_DIRS to discover component XML. For the
+# default prefix, use the system IBus component directory when available.
+if [ -z "$IBUS_COMPONENT_DIR" ] && [ "$PREFIX" = /usr/local ]; then
+    if [ -x /usr/bin/pkg-config ]; then
+        IBUS_DATADIR="$(/usr/bin/pkg-config --variable=pkgdatadir ibus-1.0 2>/dev/null || true)"
+        case "$IBUS_DATADIR" in
+            /*) IBUS_COMPONENT_DIR="$IBUS_DATADIR/component" ;;
+        esac
+    fi
+    if [ -z "$IBUS_COMPONENT_DIR" ] && [ -d /usr/share/ibus/component ]; then
+        IBUS_COMPONENT_DIR=/usr/share/ibus/component
+    fi
+fi
+IBUS_COMPONENT_DIR="${IBUS_COMPONENT_DIR:-$PREFIX/share/ibus/component}"
+
 if [ "$UNINSTALL" -eq 1 ]; then
     /usr/bin/rm -f "${ADDON_DIR}/sweetime.so" \
         "${ADDON_DIR}/sweetui.so" \
+        "${IBUS_COMPONENT_DIR}/sweetime.xml" \
+        "${PREFIX}/libexec/ibus-engine-sweetime" \
+        "${PREFIX}/libexec/ibus-engine-sweetime.bin" \
         "${PREFIX}/bin/sweet-settings" \
         "${PREFIX}/bin/sweet-zenz-pack" \
         "${PREFIX}/share/fcitx5/addon/sweetime.conf" \
@@ -250,7 +296,8 @@ secure_dir() {
 # The share directory itself is the parent of everything below.
 secure_dir "" "${PREFIX}/share"
 share_src="$SCRIPT_DIR/files/share"
-/usr/bin/find "$share_src" -mindepth 1 \( -type d -o -type f \) -printf '%P\0' |
+/usr/bin/find "$share_src" -mindepth 1 -path "$share_src/ibus" -prune -o \
+    \( -type d -o -type f \) -printf '%P\0' |
     while IFS= read -r -d '' rel; do
         src="$share_src/$rel"
         dst="${PREFIX}/share/$rel"
@@ -272,12 +319,37 @@ share_src="$SCRIPT_DIR/files/share"
             /usr/bin/install -m644 "$src" "$dst"
         fi
     done
+
+/usr/bin/install -Dm755 "$SCRIPT_DIR/files/libexec/ibus-engine-sweetime.bin" "${PREFIX}/libexec/ibus-engine-sweetime.bin"
+/usr/bin/install -Dm755 "$SCRIPT_DIR/files/libexec/ibus-engine-sweetime" "${PREFIX}/libexec/ibus-engine-sweetime"
+# IBus parses exec as a shell command line. Escape the prefix for both
+# GLib shell parsing and XML before substituting it in the component.
+xml_prefix=${PREFIX//&/'&amp;'}
+xml_prefix=${xml_prefix//</'&lt;'}
+xml_prefix=${xml_prefix//>/'&gt;'}
+ibus_path=${xml_prefix//\'/\'\\\'\'}
+component="$SCRIPT_DIR/files/share/ibus/component/sweetime.xml"
+component_xml=$(<"$component")
+component_xml=${component_xml//\/usr\/local\/libexec\/ibus-engine-sweetime/\'"$ibus_path"\/libexec\/ibus-engine-sweetime\'}
+# ibus-setup splits the setup field on whitespace without parsing quotes.
+# For a prefix with whitespace, the engine's own Settings menu still works.
+if [[ "$PREFIX" != *[[:space:]]* ]]; then
+    component_xml=${component_xml//<setup>sweet-settings<\/setup>/<setup>"$xml_prefix"\/bin\/sweet-settings<\/setup>}
+else
+    component_xml=${component_xml//<setup>sweet-settings<\/setup>/}
+fi
+/bin/mkdir -p "$IBUS_COMPONENT_DIR"
+component_tmp=$(/usr/bin/mktemp "$IBUS_COMPONENT_DIR/.sweetime.xml.XXXXXX")
+printf '%s\n' "$component_xml" > "$component_tmp"
+/usr/bin/chmod 644 "$component_tmp"
+/bin/mv -fT "$component_tmp" "$IBUS_COMPONENT_DIR/sweetime.xml"
+
 # The settings app reads this to update with the same locations. Create a new
 # file and rename it, so a symlink in a user-writable custom prefix is
 # replaced instead of followed as root.
 conf_dir="${PREFIX}/share/sweet-ime"
 conf_tmp=$(/usr/bin/mktemp "${conf_dir}/.install.conf.XXXXXX")
-printf 'PREFIX=%s\nADDON_DIR=%s\n' "$PREFIX" "$ADDON_DIR" > "$conf_tmp"
+printf 'PREFIX=%s\nADDON_DIR=%s\nIBUS_COMPONENT_DIR=%s\n' "$PREFIX" "$ADDON_DIR" "$IBUS_COMPONENT_DIR" > "$conf_tmp"
 /usr/bin/chmod 644 "$conf_tmp"
 /bin/mv -f "$conf_tmp" "${conf_dir}/install.conf"
 # Replace the binaries last: if an earlier step fails, the old settings
@@ -287,6 +359,7 @@ printf 'PREFIX=%s\nADDON_DIR=%s\n' "$PREFIX" "$ADDON_DIR" > "$conf_tmp"
 
 echo "Sweet IME installed to ${PREFIX} (fcitx5 addon: ${ADDON_DIR}/sweetime.so)."
 echo "Restart fcitx5 (fcitx5 -r) and add Sweet IME in fcitx5-configtool."
+echo "For IBus, log out and back in, then add Japanese (Sweet IME) in your input settings."
 EOF
 chmod +x "$PKG_ROOT/install.sh"
 

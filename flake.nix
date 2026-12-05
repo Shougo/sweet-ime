@@ -1,5 +1,5 @@
 {
-  description = "Sweet IME: Japanese input method (fcitx5 addon on Linux)";
+  description = "Sweet IME: Japanese input method (fcitx5 and IBus on Linux)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -42,6 +42,15 @@
         in
         {
           fcitx5-test = pkgs.mkShellNoCC harness;
+          ibus-test = pkgs.mkShellNoCC {
+            packages = [
+              pkgs.ibus
+              pkgs.dbus
+              (pkgs.python3.withPackages (p: [ p.pygobject3 ]))
+            ];
+            GI_TYPELIB_PATH = "${pkgs.ibus}/lib/girepository-1.0";
+            SWEET_TEST_DBUS_CONFIG = harness.SWEET_TEST_DBUS_CONFIG;
+          };
           default = pkgs.mkShell (harness // {
             inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.sweet-ime ];
             packages = harness.packages ++ [

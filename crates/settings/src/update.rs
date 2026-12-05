@@ -660,6 +660,7 @@ fn linux_install_from(
     };
     let mut prefix_value: Option<&str> = None;
     let mut addon_value: Option<&str> = None;
+    let mut ibus_component_value: Option<&str> = None;
     for line in record.lines() {
         let Some((key, value)) = line.split_once('=') else {
             continue;
@@ -671,7 +672,10 @@ fn linux_install_from(
         match key.trim() {
             "PREFIX" if prefix_value.is_none() => prefix_value = Some(value),
             "ADDON_DIR" if addon_value.is_none() => addon_value = Some(value),
-            "PREFIX" | "ADDON_DIR" => {
+            "IBUS_COMPONENT_DIR" if ibus_component_value.is_none() => {
+                ibus_component_value = Some(value);
+            }
+            "PREFIX" | "ADDON_DIR" | "IBUS_COMPONENT_DIR" => {
                 // install.sh takes the last value, so a duplicate would let it
                 // install somewhere other than the copy this app checked.
                 return Err(MANUAL.into());
@@ -684,8 +688,8 @@ fn linux_install_from(
     };
     // The record may name a symlink to the install root; compare the
     // resolved directories so a legitimate symlinked prefix still updates.
-    let recorded_prefix = std::fs::canonicalize(prefix_value)
-        .unwrap_or_else(|_| PathBuf::from(prefix_value));
+    let recorded_prefix =
+        std::fs::canonicalize(prefix_value).unwrap_or_else(|_| PathBuf::from(prefix_value));
     let actual_prefix = std::fs::canonicalize(prefix).unwrap_or_else(|_| prefix.to_path_buf());
     if recorded_prefix != actual_prefix || !root_controlled(&actual_prefix) {
         return Err(MANUAL.into());
@@ -696,18 +700,22 @@ fn linux_install_from(
         "--prefix".to_string(),
         actual_prefix.to_string_lossy().into_owned(),
     ];
-    if let Some(addon) = addon_value {
-        let addon = std::fs::canonicalize(addon).unwrap_or_else(|_| PathBuf::from(addon));
-        if !root_controlled(&addon) {
+    for (flag, value) in [
+        ("--addon-dir", addon_value),
+        ("--ibus-component-dir", ibus_component_value),
+    ] {
+        let Some(value) = value else { continue };
+        let path = std::fs::canonicalize(value).unwrap_or_else(|_| PathBuf::from(value));
+        if !root_controlled(&path) {
             return Err(MANUAL.into());
         }
-        args.extend(["--addon-dir".to_string(), addon.to_string_lossy().into_owned()]);
+        args.extend([flag.to_string(), path.to_string_lossy().into_owned()]);
     }
     Ok(LinuxInstall { args })
 }
 
 /// Downloads the release archive, runs its install.sh as root through
-/// polkit, and restarts fcitx5 so it loads the new addon.
+/// polkit, and restarts an active fcitx5 instance so it loads the new addon.
 #[cfg(not(any(windows, target_os = "macos")))]
 fn install_linux(asset: &Asset, archive: &Path, manifest: Option<&Manifest>) -> Result<(), String> {
     run_linux_install(asset, archive, false, manifest)
@@ -772,13 +780,28 @@ fn run_linux_install(
         if rehearse {
             return Ok(());
         }
-        // Replace the running fcitx5 so it loads the new addon.
-        let _ = system_command("fcitx5")
-            .args(["-r", "-d"])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+        // Reload fcitx5 if it is already running. IBus users reload at sign-in.
+        let fcitx_running = system_command("dbus-send")
+            .args([
+                "--session",
+                "--print-reply=literal",
+                "--dest=org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus.NameHasOwner",
+                "string:org.fcitx.Fcitx5",
+            ])
+            .output()
+            .is_ok_and(|output| {
+                output.status.success() && output.stdout.trim_ascii() == b"boolean true"
+            });
+        if fcitx_running {
+            let _ = system_command("fcitx5")
+                .args(["-r", "-d"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
         Ok(())
     });
     if let Some(dir) = archive.parent() {
@@ -1454,6 +1477,18 @@ mod tests {
             )
             .is_err()
         );
+        let record = "PREFIX=/usr/local\nIBUS_COMPONENT_DIR=/usr/share/ibus/component\n";
+        assert_eq!(
+            linux_install_from(exe, Some(record), false).unwrap().args,
+            [
+                "--prefix",
+                "/usr/local",
+                "--ibus-component-dir",
+                "/usr/share/ibus/component"
+            ]
+        );
+        let duplicate = format!("{record}IBUS_COMPONENT_DIR=/etc\n");
+        assert!(linux_install_from(exe, Some(&duplicate), false).is_err());
         let nix = Path::new("/nix/store/abc-sweet-ime/bin/.sweet-settings-wrapped");
         assert!(
             linux_install_from(nix, None, false)
