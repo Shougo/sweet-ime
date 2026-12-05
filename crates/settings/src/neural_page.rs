@@ -1073,6 +1073,44 @@ impl App {
                     });
             }
         });
+
+        section_header(ui, "動作");
+        card_group(ui, |ui| {
+            setting_row(
+                ui,
+                "ライブ変換の待機時間（デバウンス）",
+                "高速入力時のちらつきを抑えるため、AI ライブ変換を始める前に少し待ちます。0 ms でオフ。AI 変換と、入力ページのライブ変換がオンのときに使います。",
+                |ui| {
+                    ui.add_enabled_ui(self.opts.neural && self.opts.live_conversion, |ui| {
+                        ui.spacing_mut().slider_width = 140.0;
+                        let resp = sweet_ui::slider(
+                            ui,
+                            egui::Slider::new(
+                                &mut self.opts.live_debounce_ms,
+                                0..=sweet_engine::Options::MAX_LIVE_DEBOUNCE_MS,
+                            )
+                            .step_by(10.0)
+                            .suffix(" ms"),
+                        );
+                        if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
+                            changed = true;
+                        }
+                        if self.opts.live_debounce_ms == 0 {
+                            ui.label(RichText::new("オフ").small().weak());
+                        }
+                    });
+                },
+            );
+            setting_divider(ui);
+            setting_row(
+                ui,
+                "高負荷時に自動で低負荷モードにする",
+                "PC の CPU やメモリの負荷が高いとき、AI ライブ変換・並列スレッド数・誤字補正時間・アニメーションを自動で抑えます。",
+                |ui| {
+                    changed |= toggle(ui, &mut self.opts.auto_low_load).changed();
+                },
+            );
+        });
         if changed {
             self.save();
         }
