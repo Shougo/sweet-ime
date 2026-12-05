@@ -47,6 +47,12 @@ for _ in range(100):
 else:
     sys.exit("ibus-daemon did not start")
 
+# Select the engine through the daemon, as desktop input switchers do.
+# IBus 1.5.34 can leave a headless client on the dummy engine when it
+# requests the engine directly on its input context.
+if not bus.set_global_engine("sweetime"):
+    sys.exit("could not select the installed Sweet IME engine")
+
 ic = bus.create_input_context("sweet-harness")
 if ic is None:
     sys.exit("could not create an input context")
@@ -97,7 +103,6 @@ ic.connect("hide-auxiliary-text", on_hide_aux)
 ic.set_capabilities(IBus.Capabilite.PREEDIT_TEXT | IBus.Capabilite.AUXILIARY_TEXT
                     | IBus.Capabilite.LOOKUP_TABLE | IBus.Capabilite.FOCUS)
 ic.focus_in()
-ic.set_engine("sweetime")
 pump(0.5)
 
 
