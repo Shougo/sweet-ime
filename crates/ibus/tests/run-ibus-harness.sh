@@ -37,7 +37,7 @@ export GSETTINGS_BACKEND=memory
 unset WAYLAND_DISPLAY DISPLAY
 
 dbus-run-session -- sh -c '
-    ibus-daemon --panel=disable --emoji-extension=disable --cache=none --replace --verbose \
+    ibus-daemon --config=disable --panel=disable --emoji-extension=disable --cache=none --replace --verbose \
         >"$1/ibus.log" 2>&1 &
     pid=$!
     python3 "$2/ibus_harness.py"
