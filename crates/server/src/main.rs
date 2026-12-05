@@ -26,7 +26,7 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -48,6 +48,10 @@ const MAX_HEAD: usize = 8 << 10;
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// The most connections served at once.
 const MAX_CONNECTIONS: usize = 16;
+/// How long, and how much, the rest of a refused request is read before
+/// the connection is closed.
+const LINGER: Duration = Duration::from_secs(2);
+const LINGER_BYTES: usize = 4 * MAX_BODY;
 
 const USAGE: &str = "usage: sweet-server [DICT] [--listen ADDR] [--zenz MODEL]";
 
@@ -190,20 +194,28 @@ fn dictionary_paths() -> Vec<PathBuf> {
 }
 
 /// Serves the connections of listener, each in a thread, MAX_CONNECTIONS
-/// at once (another one is answered 503).
+/// at once. As many more are answered 503; past them, they are closed.
 fn run(listener: TcpListener, server: Arc<Server>) {
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
-        if server.connections.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+        let n = server.connections.fetch_add(1, Ordering::SeqCst);
+        if n >= 2 * MAX_CONNECTIONS {
+            // Not even told that it is busy.
             server.connections.fetch_sub(1, Ordering::SeqCst);
-            let _ = stream.set_write_timeout(Some(TIMEOUT));
-            let _ = respond(&mut stream, 503, r#"{"error":"busy"}"#, true);
             continue;
         }
         let server = Arc::clone(&server);
         std::thread::spawn(move || {
-            // Only that the connection failed, not what it was sent.
-            if let Err(e) = serve(&server, stream) {
+            if n >= MAX_CONNECTIONS {
+                let _ = stream.set_write_timeout(Some(TIMEOUT));
+                if respond(&mut stream, 503, r#"{"error":"busy"}"#, true).is_ok() {
+                    let mut r = stream.try_clone();
+                    if let Ok(r) = &mut r {
+                        linger(&stream, r);
+                    }
+                }
+            } else if let Err(e) = serve(&server, stream) {
+                // Only that the connection failed, not what it was sent.
                 eprintln!("sweet-server: a connection: {}", e.kind());
             }
             server.connections.fetch_sub(1, Ordering::SeqCst);
@@ -233,36 +245,66 @@ fn serve(server: &Server, stream: TcpStream) -> std::io::Result<()> {
     let mut out = stream.try_clone()?;
     let mut r = BufReader::new(stream);
     loop {
-        let head = match read_head(&mut r) {
-            Ok(Some(h)) => h,
+        let (status, error) = match refusal(server, &mut r) {
+            Ok(Some(head)) => {
+                let length = head.length.unwrap_or(0);
+                let mut body = vec![0; length];
+                r.read_exact(&mut body)?;
+                let (status, text) = route(server.conv.as_ref(), &head.method, &head.path, &body);
+                respond(&mut out, status, &text, head.close)?;
+                if head.close {
+                    return Ok(());
+                }
+                continue;
+            }
             Ok(None) => return Ok(()),
-            Err(status) => return respond(&mut out, status, r#"{"error":"bad request"}"#, true),
+            Err(refused) => refused,
         };
-        if head.chunked {
-            return respond(&mut out, 501, r#"{"error":"no chunked bodies"}"#, true);
-        }
-        let host_ok = match &head.host {
-            Some(h) => !server.loopback || is_loopback_host(h),
-            None => false,
-        };
-        if head.origin || !host_ok {
-            return respond(&mut out, 403, r#"{"error":"forbidden"}"#, true);
-        }
-        let length = match (head.method.as_str(), head.length) {
-            ("POST", None) => {
-                return respond(&mut out, 411, r#"{"error":"no Content-Length"}"#, true);
-            }
-            (_, Some(n)) if n > MAX_BODY => {
-                return respond(&mut out, 413, r#"{"error":"too large"}"#, true);
-            }
-            (_, n) => n.unwrap_or(0),
-        };
-        let mut body = vec![0; length];
-        r.read_exact(&mut body)?;
-        let (status, text) = route(server.conv.as_ref(), &head.method, &head.path, &body);
-        respond(&mut out, status, &text, head.close)?;
-        if head.close {
-            return Ok(());
+        respond(&mut out, status, &format!(r#"{{"error":"{error}"}}"#), true)?;
+        linger(&out, &mut r);
+        return Ok(());
+    }
+}
+
+/// Reads the head of the next request: None at the end of the
+/// connection, the status and the error to refuse it with.
+fn refusal(server: &Server, r: &mut impl BufRead) -> Result<Option<Head>, (u16, &'static str)> {
+    let head = match read_head(r) {
+        Ok(Some(h)) => h,
+        Ok(None) => return Ok(None),
+        Err(status) => return Err((status, "bad request")),
+    };
+    if head.chunked {
+        return Err((501, "no chunked bodies"));
+    }
+    let host_ok = match &head.host {
+        Some(h) => !server.loopback || is_loopback_host(h),
+        None => false,
+    };
+    if head.origin || !host_ok {
+        return Err((403, "forbidden"));
+    }
+    match (head.method.as_str(), head.length) {
+        ("POST", None) => Err((411, "no Content-Length")),
+        (_, Some(n)) if n > MAX_BODY => Err((413, "too large")),
+        _ => Ok(Some(head)),
+    }
+}
+
+/// Closes a connection whose request was not read to its end. Closed with
+/// data unread, the connection is reset, and the client may lose the
+/// answer before it reads it, as it does on Windows. So it stops writing,
+/// and reads what is still sent for a moment, as long as LINGER_BYTES.
+fn linger(stream: &TcpStream, r: &mut impl Read) {
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(LINGER));
+    let end = Instant::now() + LINGER;
+    let mut buf = [0; 4096];
+    let mut left = LINGER_BYTES;
+    while left > 0 && Instant::now() < end {
+        match r.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => left = left.saturating_sub(n),
         }
     }
 }
@@ -448,11 +490,10 @@ mod tests {
         let mut r = BufReader::new(stream.try_clone().unwrap());
         let mut out = Vec::new();
         for req in requests {
-            if stream.write_all(req.as_bytes()).is_err() {
-                break;
-            }
+            // Not reset when it is refused: the answer could be lost.
+            stream.write_all(req.as_bytes()).unwrap();
             let mut line = String::new();
-            if r.read_line(&mut line).unwrap_or(0) == 0 {
+            if r.read_line(&mut line).unwrap() == 0 {
                 break;
             }
             let status = line.split(' ').nth(1).unwrap().parse().unwrap();
@@ -590,7 +631,10 @@ mod tests {
             statuses(&ask(port, &[get("/api/health", "127.0.0.1")])),
             [503]
         );
-        server.connections.store(0, Ordering::SeqCst);
+        // Not store(0): the busy connection may not have ended yet.
+        server
+            .connections
+            .fetch_sub(MAX_CONNECTIONS, Ordering::SeqCst);
         assert_eq!(
             statuses(&ask(port, &[get("/api/health", "127.0.0.1")])),
             [200]
