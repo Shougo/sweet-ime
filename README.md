@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/frost-1256/sweet-ime/releases/latest"><img src="https://img.shields.io/github/v/release/frost-1256/sweet-ime?style=flat-square" alt="Latest Release"></a>
+  <a href="https://github.com/frost-1256/sweet-ime/releases"><img src="https://img.shields.io/github/downloads/frost-1256/sweet-ime/total?style=flat-square&amp;label=Release%20downloads" alt="Total Release Downloads"></a>
   <a href="https://github.com/frost-1256/sweet-ime/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/frost-1256/sweet-ime/windows.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/frost-1256/sweet-ime?style=flat-square" alt="License"></a>
 </p>
