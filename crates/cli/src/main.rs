@@ -31,6 +31,12 @@ fn main() -> Result<()> {
     if let Ok(path) = std::env::var("SWEET_USER_DICT") {
         conv = conv.with_user_dict(sweet_engine::UserDictionary::with_file(path));
     }
+    // A folder of external dictionaries (*.dict lexicons) to use.
+    if let Ok(dir) = std::env::var("SWEET_EXTERNAL_DICTS") {
+        let dir = std::path::PathBuf::from(dir);
+        let settings = dir.join("dictionaries.txt");
+        conv = conv.with_external_dictionaries(sweet_engine::external_dict::ExternalDictionaries::new(dir, settings));
+    }
     // audit compares the lattice alone with the model.
     let rerank = if args[2] == "audit" { None } else { std::env::var("SWEET_ZENZ").ok() };
     if let Some(path) = rerank {

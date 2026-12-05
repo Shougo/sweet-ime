@@ -26,7 +26,7 @@ impl App {
                         ui.label(RichText::new("プライベートモード").size(15.5));
                     });
                     ui.label(
-                        RichText::new("学習・ユーザー辞書・クラウド候補・レポートを使わず、入力した内容を保存しません。")
+                        RichText::new("学習・ユーザー辞書・外部辞書・クラウド候補・レポートを使わず、入力した内容を保存しません。")
                             .small()
                             .weak(),
                     );

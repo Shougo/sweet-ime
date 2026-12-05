@@ -1,7 +1,9 @@
 //! Compiles the Mozc OSS dictionary sources, and optionally the SudachiDict
-//! lexicon sources, into a sweet-ime dictionary.
+//! lexicon sources, into a sweet-ime dictionary, or a word list into an
+//! external dictionary.
 //!
 //! Usage: sweet-dictc <dictionary_oss dir> <output.dict> [<sudachidict dir>]
+//!        sweet-dictc --external <words.tsv> <output.dict>
 
 use anyhow::{Context, Result, bail};
 use std::fs;
@@ -12,10 +14,31 @@ use sweet_engine::romaji;
 
 mod sudachi;
 
+/// Compiles a word list in the user dictionary's format (also the exports of
+/// Mozc, Google Japanese Input and Microsoft IME) into an external
+/// dictionary.
+fn external(input: &Path, output: &Path) -> Result<()> {
+    let bytes = fs::read(input).with_context(|| input.display().to_string())?;
+    let text = sweet_engine::text_file::decode_text(&bytes).with_context(|| input.display().to_string())?;
+    let (lexicon, count) = sweet_engine::external_dict::compile(&text).context("no words to add")?;
+    fs::write(output, lexicon).with_context(|| output.display().to_string())?;
+    eprintln!("{count} words -> {}", output.display());
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--external") {
+        if args.len() != 4 {
+            bail!("usage: sweet-dictc --external <words.tsv> <output.dict>");
+        }
+        return external(Path::new(&args[2]), Path::new(&args[3]));
+    }
     if !(3..=4).contains(&args.len()) {
-        bail!("usage: sweet-dictc <dictionary_oss dir> <output.dict> [<sudachidict dir>]");
+        bail!(
+            "usage: sweet-dictc <dictionary_oss dir> <output.dict> [<sudachidict dir>]\n       \
+             sweet-dictc --external <words.tsv> <output.dict>"
+        );
     }
     let src = Path::new(&args[1]);
     let t0 = std::time::Instant::now();

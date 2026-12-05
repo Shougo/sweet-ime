@@ -7,6 +7,8 @@ use super::{Converter, UserHistory, release_phrase};
 pub(super) enum Origin {
     Learned,
     User,
+    /// A word from an external dictionary (see [`crate::external_dict`]).
+    External,
     /// A number read out in kana (see [`crate::number`]).
     Number,
     /// An English word typed by its spelling (see [`crate::english`]).
@@ -177,6 +179,40 @@ impl Converter {
         }
     }
 
+    /// Words from the external dictionaries. A word the system dictionary
+    /// already has for the same reading is left to the system dictionary,
+    /// whose part of speech and cost are more precise.
+    pub(super) fn external_extras(&self, text: &str, out: &mut Vec<Extra>) {
+        // Like the user dictionary, external dictionaries may hold personal
+        // words, so private mode leaves them out.
+        if self.private_mode() {
+            return;
+        }
+        let external = self.external();
+        if external.dicts().is_empty() {
+            return;
+        }
+        for (pos, _) in text.char_indices() {
+            for d in external.dicts() {
+                d.common_prefix(&text[pos..], |l, w| {
+                    let reading = &text[pos..pos + l];
+                    if self.dict.lookup_entries(reading).any(|e| e.surface == w.surface) {
+                        return;
+                    }
+                    out.push(Extra {
+                        start: pos,
+                        end: pos + l,
+                        lid: w.id,
+                        rid: w.id,
+                        cost: i32::from(w.cost),
+                        surface: w.surface.to_owned(),
+                        origin: Origin::External,
+                    });
+                });
+            }
+        }
+    }
+
     /// Numbers read out in kana in `text` (さんぜん), as lattice extras in
     /// kanji (三千) and Arabic digits (3000, and 10万 for large values).
     pub(super) fn number_extras(&self, text: &str, out: &mut Vec<Extra>) {
@@ -324,6 +360,7 @@ impl Converter {
     pub(super) fn extras(&self, text: &str) -> Vec<Extra> {
         let mut out = self.learned_extras(text);
         self.user_extras(text, &mut out);
+        self.external_extras(text, &mut out);
         self.number_extras(text, &mut out);
         self.spelling_extras(text, &mut out);
         self.long_vowel_extras(text, &mut out);

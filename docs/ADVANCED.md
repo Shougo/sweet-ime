@@ -41,6 +41,17 @@ Mozc `evaluation.tsv`（397 件）では、ラティスのみ **76.8%** に対�
 - **カスタムフォント**: 端末内の TTF / OTF フォントを指定できます。
 - **フリック配列**: [フリック配列ガイド](../assets/android/flick-guide.png)を参照してください。
 
+## 外部辞書
+
+ユーザー辞書とは別に、単語リストを「外部辞書」として追加できます。設定の「辞書」ページで、ユーザー辞書と同じ形式のファイル（タブ区切りの `読み・単語・品詞`。Mozc、Google 日本語入力、Microsoft IME から書き出したファイルを含む）を選んで追加すると、Sweet IME 用の辞書ファイル（`.dict`）に変換して `dictionaries` フォルダに保存します。辞書ごとにオン・オフや削除ができます。
+
+- 外部辞書は、システム辞書と同じくメモリに割り当てて（mmap）使い、最初に変換するときに読み込みます。フォルダや設定を変えると、次の変換から反映します。
+- 外部辞書の単語は、ユーザー辞書の単語より後ろに並びます。システム辞書にもある単語は、システム辞書の重みを使います。
+- 品詞を「サジェストのみ」にした単語は、予測変換にだけ出ます。
+- プライベートモードの間は、ユーザー辞書と同じく外部辞書も使いません。
+- コマンドラインでは `sweet-dictc --external <単語リスト> <出力.dict>` で作れます。できたファイルを `dictionaries` フォルダに置くと使われます。
+- Windows では、辞書を使っているアプリがファイルを開いたままにします。設定で削除できないときはオフにして、アプリを再起動してから削除してください。
+
 ## 設定ファイル一覧・`config.txt` リファレンス
 
 | ファイル | Windows (`%APPDATA%\SweetIME\`) | Linux (`$XDG_CONFIG_HOME/sweet-ime/`) | macOS (`~/Library/Application Support/SweetIME/`) |
@@ -54,6 +65,8 @@ Mozc `evaluation.tsv`（397 件）では、ラティスのみ **76.8%** に対�
 | `user_dict.tsv` | ユーザー辞書（Mozc / MS IME 形式インポート対応） | ユーザー辞書 | ユーザー辞書 |
 | `reports.tsv` | 誤変換レポート | 誤変換レポート | 誤変換レポート |
 | `apps.txt` | アプリ別初期モード | — | — |
+| `dictionaries.txt` | オフにした外部辞書 | オフにした外部辞書 | オフにした外部辞書 |
+| `dictionaries\*.dict` | 外部辞書（`%LOCALAPPDATA%\SweetIME\dictionaries\`） | 外部辞書（`$XDG_DATA_HOME/sweet-ime/dictionaries/`） | 外部辞書（`~/Library/Application Support/SweetIME/dictionaries/`） |
 | `zenz.swz` | `%LOCALAPPDATA%\SweetIME\` | `$XDG_DATA_HOME/sweet-ime/` | `~/Library/Application Support/SweetIME/` |
 
 `config.txt` の例:
@@ -68,7 +81,7 @@ simeji_cloud = off            # Space 変換に Simeji 顔文字候補を追加 
 show_typed_input = off        # 打ったローマ字を近くに表示 (Windows / Linux)
 neural = on                   # zenz モデルによる並べ替え
 learning = on                 # 選んだ候補の学習
-private_mode = off            # 学習・ユーザー辞書を使わず、入力内容を保存しない
+private_mode = off            # 学習・ユーザー辞書・外部辞書を使わず、入力内容を保存しない
 mode_indicator = on           # 入力モード切替時にカーソル付近へ「あ」/「A」を表示
 theme = default               # default, light, dark, sakura, matcha, midnight, lavender, dracula, adwaita, custom
 window_fade = on              # 候補ウィンドウのフェードと設定画面のアニメーション

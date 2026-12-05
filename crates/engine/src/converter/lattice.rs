@@ -1862,6 +1862,7 @@ impl Converter {
         {
             add(x.surface.clone(), &mut out);
         }
+        self.external_extras(reading, &mut extras);
         // A name written both ways: katakana, then English (エヌビディア, NVIDIA).
         if let Some((katakana, spelling)) = crate::english::katakana_name(reading) {
             add(katakana.to_string(), &mut out);
@@ -1944,6 +1945,36 @@ mod tests {
     fn converter() -> Option<Converter> {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/system.dict");
         crate::Dictionary::open(path).ok().map(Converter::new)
+    }
+
+    /// External words the system dictionary already has for the same
+    /// reading are left to it, and private mode leaves them all out.
+    #[test]
+    fn external_words_skip_system_words_and_private_mode() {
+        let Some(conv) = converter() else { return };
+        let dir = std::env::temp_dir().join(format!("sweet-ime-external-precedence-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (bytes, _) = crate::external_dict::compile("きしゃ\t汽車\t名詞\nきしゃ\tぽむ車\t名詞\n").unwrap();
+        std::fs::write(dir.join("words.dict"), bytes).unwrap();
+        let conv = conv.with_external_dictionaries(crate::external_dict::ExternalDictionaries::new(
+            dir.clone(),
+            dir.join("dictionaries.txt"),
+        ));
+        assert!(conv.dict.lookup("きしゃ").iter().any(|e| e.surface == "汽車"));
+        let surfaces = |conv: &Converter| {
+            let mut out = Vec::new();
+            conv.external_extras("きしゃ", &mut out);
+            out.into_iter().map(|x| x.surface).collect::<Vec<_>>()
+        };
+        assert_eq!(surfaces(&conv), ["ぽむ車"]);
+        assert!(conv.predict("きし", 30).contains(&"ぽむ車".to_owned()));
+
+        conv.apply_options(&crate::Options { private_mode: true, ..crate::Options::default() });
+        assert!(surfaces(&conv).is_empty());
+        assert!(!conv.predict("きし", 30).contains(&"ぽむ車".to_owned()));
+        drop(conv);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Typo variants scored from the typed text's saved prefix cost the

@@ -331,6 +331,17 @@ pub fn user_dict_file() -> Option<PathBuf> {
     config_dir().map(|d| d.join("user_dict.tsv"))
 }
 
+/// Folder of external dictionaries (`*.dict` lexicons):
+/// `dictionaries` in [`data_dir`].
+pub fn external_dict_dir() -> Option<PathBuf> {
+    data_dir().map(|d| d.join("dictionaries"))
+}
+
+/// External dictionaries that are turned off (`dictionaries.txt`).
+pub fn external_dict_settings_file() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("dictionaries.txt"))
+}
+
 /// Turns the user files that v1.0.0-beta.8 encrypted back into plain text
 /// (see [`crate::user_file`]). Frontends call it through [`with_user_data`];
 /// the settings app calls it at startup.
@@ -351,6 +362,10 @@ pub fn with_user_data(mut converter: crate::Converter) -> crate::Converter {
     }
     if let Some(path) = user_dict_file() {
         converter = converter.with_user_dict(crate::UserDictionary::with_file(path));
+    }
+    if let (Some(dir), Some(settings)) = (external_dict_dir(), external_dict_settings_file()) {
+        converter = converter
+            .with_external_dictionaries(crate::external_dict::ExternalDictionaries::new(dir, settings));
     }
     converter
 }
