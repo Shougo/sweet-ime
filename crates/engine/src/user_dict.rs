@@ -239,6 +239,14 @@ impl UserDictionary {
         Ok(())
     }
 
+    /// The valid words in `text` (TSV as written by [`Self::export`], Mozc,
+    /// Google Japanese Input or Microsoft IME), without duplicates.
+    pub fn parse(text: &str) -> Vec<UserWord> {
+        let mut d = Self::new();
+        d.parse_into(text);
+        d.words
+    }
+
     /// Parses TSV lines, skipping comments, malformed rows and duplicates.
     /// Returns how many words were added.
     fn parse_into(&mut self, text: &str) -> usize {

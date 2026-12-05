@@ -7,6 +7,7 @@ pub mod cancel;
 pub mod converter;
 pub mod dict;
 pub mod english;
+pub mod external_dict;
 pub mod keymap;
 pub mod learning;
 pub mod live;
