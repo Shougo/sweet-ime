@@ -1029,45 +1029,10 @@ impl App {
             setting_divider(ui);
             setting_row(
                 ui,
-                "ライブ変換の待機時間（デバウンス）",
-                "高速入力時のちらつきを抑えるため、AI ライブ変換を始める前に少し待ちます。0 ms でオフ。",
-                |ui| {
-                    ui.add_enabled_ui(self.opts.live_conversion, |ui| {
-                        ui.spacing_mut().slider_width = 140.0;
-                        let resp = sweet_ui::slider(
-                            ui,
-                            egui::Slider::new(
-                                &mut self.opts.live_debounce_ms,
-                                0..=Options::MAX_LIVE_DEBOUNCE_MS,
-                            )
-                            .step_by(10.0)
-                            .suffix(" ms"),
-                        );
-                        if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
-                            changed = true;
-                        }
-                        if self.opts.live_debounce_ms == 0 {
-                            ui.label(RichText::new("オフ").small().weak());
-                        }
-                    });
-                },
-            );
-            setting_divider(ui);
-            setting_row(
-                ui,
                 "予測変換",
                 "入力中に続きの候補を表示します。Tab キーで選択できます。",
                 |ui| {
                     changed |= toggle(ui, &mut self.opts.suggestions).changed();
-                },
-            );
-            setting_divider(ui);
-            setting_row(
-                ui,
-                "常に半角スペースを入力",
-                "空白を入力するときに半角にします。読みの入力中は Space で変換します。",
-                |ui| {
-                    changed |= toggle(ui, &mut self.opts.halfwidth_space).changed();
                 },
             );
             setting_divider(ui);
@@ -1081,28 +1046,19 @@ impl App {
                     });
                 },
             );
-            setting_divider(ui);
-            setting_row(
-                ui,
-                "高負荷時に自動で低負荷モードにする",
-                "PC の CPU やメモリの負荷が高いとき、AI ライブ変換・並列スレッド数・誤字補正時間・アニメーションを自動で抑えます。",
-                |ui| {
-                    changed |= toggle(ui, &mut self.opts.auto_low_load).changed();
-                },
-            );
-            setting_divider(ui);
-            setting_row(
-                ui,
-                "Simeji クラウド変換",
-                "スペース変換時にひと文節のかなを Simeji へ送信し、顔文字を候補に追加します。",
-                |ui| {
-                    changed |= toggle(ui, &mut self.opts.simeji_cloud).changed();
-                },
-            );
         });
 
-        section_header(ui, "英字入力");
+        section_header(ui, "文字の入力");
         card_group(ui, |ui| {
+            setting_row(
+                ui,
+                "常に半角スペースを入力",
+                "空白を入力するときに半角にします。読みの入力中は Space で変換します。",
+                |ui| {
+                    changed |= toggle(ui, &mut self.opts.halfwidth_space).changed();
+                },
+            );
+            setting_divider(ui);
             setting_row(
                 ui,
                 "英単語の判定",
@@ -1131,7 +1087,7 @@ impl App {
             );
         });
 
-        section_header(ui, "特殊候補");
+        section_header(ui, "候補に加えるもの");
         card_group(ui, |ui| {
             setting_row(
                 ui,
@@ -1157,6 +1113,15 @@ impl App {
                 "「1+2*3=」のように = で終わる式を打つと答えを候補に出します。",
                 |ui| {
                     changed |= toggle(ui, &mut self.opts.calculator).changed();
+                },
+            );
+            setting_divider(ui);
+            setting_row(
+                ui,
+                "Simeji クラウド変換",
+                "スペース変換時にひと文節のかなを Simeji へ送信し、顔文字を候補に追加します。",
+                |ui| {
+                    changed |= toggle(ui, &mut self.opts.simeji_cloud).changed();
                 },
             );
         });
