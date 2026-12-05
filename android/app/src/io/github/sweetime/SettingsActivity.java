@@ -341,6 +341,9 @@ public final class SettingsActivity extends Activity {
         engineToggle(extra, "dates");
         engineToggle(extra, "emoji");
         engineToggle(extra, "calculator");
+        extra.addView(prefToggle("Googleクラウド変換",
+                "候補バーの雲アイコンを押すと、入力中のかなの読みをGoogle（Google CGI API for Japanese Input）に送信し、変換候補を一覧に表示します。",
+                Prefs.GOOGLE_CLOUD, false));
         extra.addView(prefToggle("Simejiクラウド変換",
                 "候補バーの雲アイコンを押すと、入力中のかなの読みをSimejiに送信し、顔文字候補を一覧に表示します。",
                 Prefs.SIMEJI_CLOUD, false));

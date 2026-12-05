@@ -1,4 +1,5 @@
-//! Transport for desktop kaomoji lookups.
+//! Transport for desktop cloud lookups: Google conversions (the Google CGI
+//! API for Japanese Input) and Simeji kaomoji.
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -6,6 +7,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 const ENDPOINT: &str =
     "https://cloud.simeji.me/py?ol=1&switch=2&section=0&ver=10.7&api_version=2&web=1";
+/// Google CGI API for Japanese Input (https://www.google.co.jp/ime/cgiapi.html).
+const GOOGLE_ENDPOINT: &str = "https://www.google.com/transliterate?langpair=ja-Hira%7Cja";
 const MAX_BYTES: usize = 1024 * 1024;
 const MAX_CANDIDATES: usize = 12;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -24,8 +27,16 @@ impl Drop for WorkerSlot {
     }
 }
 
+/// Which cloud services to ask.
+#[derive(Clone, Copy)]
+pub(crate) struct Sources {
+    pub google: bool,
+    pub simeji: bool,
+}
+
 pub(crate) fn submit(
     reading: String,
+    sources: Sources,
     ready: impl FnOnce(Response) + Send + 'static,
 ) -> Option<u64> {
     let active = ACTIVE.fetch_add(1, Relaxed);
@@ -37,7 +48,18 @@ pub(crate) fn submit(
     std::thread::Builder::new()
         .name("sweet-ime-simeji".into())
         .spawn(move || {
-            let items = lookup(&reading).unwrap_or_default();
+            let mut items = Vec::new();
+            // Conversions first, then kaomoji.
+            if sources.google {
+                items.extend(google_lookup(&reading).unwrap_or_default());
+            }
+            if sources.simeji {
+                for item in lookup(&reading).unwrap_or_default() {
+                    if !items.contains(&item) {
+                        items.push(item);
+                    }
+                }
+            }
             drop(slot);
             ready(Response { id, items });
         })
@@ -61,6 +83,18 @@ fn curl() -> Command {
 }
 
 fn lookup(reading: &str) -> Option<Vec<String>> {
+    fetch(reading, "py@-", ENDPOINT).map(|body| parse(reading, &body))
+}
+
+/// Google conversions for the whole reading. The trailing comma keeps the
+/// server from splitting the reading into segments.
+fn google_lookup(reading: &str) -> Option<Vec<String>> {
+    fetch(&format!("{reading},"), "text@-", GOOGLE_ENDPOINT).map(|body| parse_google(reading, &body))
+}
+
+/// GETs `endpoint` with `text` URL-encoded from stdin as `field` (for
+/// example `py@-`), so the reading stays out of the process command line.
+fn fetch(text: &str, field: &str, endpoint: &str) -> Option<Vec<u8>> {
     let mut child = curl()
         .args([
             "-q",
@@ -74,8 +108,8 @@ fn lookup(reading: &str) -> Option<Vec<String>> {
             "4",
             "--get",
             "--data-urlencode",
-            "py@-",
-            ENDPOINT,
+            field,
+            endpoint,
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -85,7 +119,7 @@ fn lookup(reading: &str) -> Option<Vec<String>> {
     // Keep the reading out of the process command line.
     let mut body = Vec::new();
     let read = (|| {
-        child.stdin.take()?.write_all(reading.as_bytes()).ok()?;
+        child.stdin.take()?.write_all(text.as_bytes()).ok()?;
         child
             .stdout
             .take()?
@@ -98,10 +132,41 @@ fn lookup(reading: &str) -> Option<Vec<String>> {
         let _ = child.kill();
     }
     if child.wait().ok()?.success() && read.is_some() && body.len() <= MAX_BYTES {
-        Some(parse(reading, &body))
+        Some(body)
     } else {
         None
     }
+}
+
+/// Whether a candidate from a cloud service can be shown: not blank, not
+/// too long, and without characters that hide or reorder what is shown.
+pub fn acceptable(word: &str) -> bool {
+    !word.trim().is_empty() && word.encode_utf16().count() <= 160 && !word.chars().any(invisible)
+}
+
+/// The candidates for `reading` in a Google CGI API response:
+/// `[["reading", ["candidate", ...]], ...]`. Only a response with the one
+/// segment asked for is used.
+fn parse_google(reading: &str, body: &[u8]) -> Vec<String> {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return Vec::new();
+    };
+    let Some([segment]) = value.as_array().map(Vec::as_slice) else {
+        return Vec::new();
+    };
+    if segment[0].as_str() != Some(reading) {
+        return Vec::new();
+    }
+    let mut items: Vec<String> = Vec::new();
+    for word in segment[1].as_array().into_iter().flatten().filter_map(|w| w.as_str()) {
+        if acceptable(word) && !items.iter().any(|item| item == word) {
+            items.push(word.to_owned());
+            if items.len() == MAX_CANDIDATES {
+                break;
+            }
+        }
+    }
+    items
 }
 
 /// Format-control characters that can hide or reorder the visible candidate.
@@ -162,5 +227,16 @@ mod tests {
              {"type":9,"word":123}]}
         ]}"#;
         assert_eq!(parse("かお", body.as_bytes()), ["(^^)", "(・ω・)"]);
+    }
+
+    #[test]
+    fn accepts_google_candidates_for_the_requested_reading_only() {
+        let body = r#"[["へんかん",["変換","返還","変換","\n",123,"偏官"]]]"#;
+        assert_eq!(parse_google("へんかん", body.as_bytes()), ["変換", "返還", "偏官"]);
+        // Split into segments, another reading, or not the expected shape.
+        assert!(parse_google("へんかん", r#"[["へん",["変"]],["かん",["缶"]]]"#.as_bytes()).is_empty());
+        assert!(parse_google("へんかん", r#"[["ねこ",["猫"]]]"#.as_bytes()).is_empty());
+        assert!(parse_google("へんかん", br#"{"error":1}"#).is_empty());
+        assert!(parse_google("へんかん", b"not json").is_empty());
     }
 }

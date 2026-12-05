@@ -55,6 +55,9 @@ pub struct Options {
     pub always_show_suggestions: bool,
     /// Add Simeji kaomoji candidates to desktop Space conversions.
     pub simeji_cloud: bool,
+    /// Add conversions from the Google CGI API for Japanese Input to desktop
+    /// Space conversions.
+    pub google_cloud: bool,
     /// Show the original input alongside the Windows composition.
     pub show_typed_input: bool,
     /// Rerank conversions with the neural model when it is installed.
@@ -124,6 +127,7 @@ impl Default for Options {
             // Android's Japanese keyboard already uses ASCII space by default.
             halfwidth_space: cfg!(target_os = "android"),
             simeji_cloud: false,
+            google_cloud: false,
             show_typed_input: false,
             neural: true,
             learning: true,
@@ -158,6 +162,12 @@ impl Options {
     /// Maximum supported value for [`Options::live_debounce_ms`].
     pub const MAX_LIVE_DEBOUNCE_MS: u32 = MAX_LIVE_DEBOUNCE_MS;
 
+    /// Whether a Space conversion asks a cloud service for candidates
+    /// (Simeji kaomoji or Google conversions).
+    pub fn cloud_candidates(&self) -> bool {
+        self.simeji_cloud || self.google_cloud
+    }
+
     /// Parses `key = value` lines (`#` comments). Unknown keys are ignored.
     pub fn parse(text: &str) -> Self {
         let mut o = Self::default();
@@ -182,6 +192,7 @@ impl Options {
                 "halfwidth_space" => o.halfwidth_space = on,
                 "always_show_suggestions" => o.always_show_suggestions = on,
                 "simeji_cloud" => o.simeji_cloud = on,
+                "google_cloud" => o.google_cloud = on,
                 "show_typed_input" => o.show_typed_input = on,
                 "neural" => o.neural = on,
                 "learning" => o.learning = on,
@@ -262,6 +273,7 @@ impl Options {
              halfwidth_space = {}
              always_show_suggestions = {}
              simeji_cloud = {}
+             google_cloud = {}
              show_typed_input = {}
              neural = {}
              learning = {}
@@ -295,6 +307,7 @@ impl Options {
             b(self.halfwidth_space),
             b(self.always_show_suggestions),
             b(self.simeji_cloud),
+            b(self.google_cloud),
             b(self.show_typed_input),
             b(self.neural),
             b(self.learning),
@@ -349,6 +362,7 @@ mod tests {
             always_show_suggestions: true,
             halfwidth_space: true,
             simeji_cloud: true,
+            google_cloud: true,
             show_typed_input: true,
             neural: false,
             learning: true,

@@ -1118,6 +1118,15 @@ impl App {
             setting_divider(ui);
             setting_row(
                 ui,
+                "Google クラウド変換",
+                "スペース変換時にひと文節のかなを Google（Google CGI API for Japanese Input）へ送信し、変換候補を候補の最後に追加します。パスワード欄やプライベートモードでは送信しません。",
+                |ui| {
+                    changed |= toggle(ui, &mut self.opts.google_cloud).changed();
+                },
+            );
+            setting_divider(ui);
+            setting_row(
+                ui,
                 "Simeji クラウド変換",
                 "スペース変換時にひと文節のかなを Simeji へ送信し、顔文字を候補に追加します。",
                 |ui| {

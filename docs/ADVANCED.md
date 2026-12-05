@@ -77,6 +77,7 @@ live_debounce_ms = 0          # バックグラウンド AI ライブ変換の�
 suggestions = on              # 予測変換
 halfwidth_space = off         # 未入力時の Space で半角スペースを入力 (Android は既定 on)
 always_show_suggestions = off # 1 文字入力時などにも予測候補を表示
+google_cloud = off            # Space 変換に Google CGI API の変換候補を追加 (プライベート時は無効)
 simeji_cloud = off            # Space 変換に Simeji 顔文字候補を追加 (プライベート時は無効)
 show_typed_input = off        # 打ったローマ字を近くに表示 (Windows / Linux)
 neural = on                   # zenz モデルによる並べ替え

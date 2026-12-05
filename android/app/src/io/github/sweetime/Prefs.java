@@ -26,6 +26,7 @@ final class Prefs {
     static final String NUMBER_PAD = "number_pad";
     static final String KEY_PREVIEW = "key_preview";
     static final String SIMEJI_CLOUD = "simeji_cloud";
+    static final String GOOGLE_CLOUD = "google_cloud";
     /** 0 small, 1 normal, 2 large. */
     static final String KEY_HEIGHT = "key_height";
     static final String PUNCTUATION_WIDTH = "punctuation_width";
