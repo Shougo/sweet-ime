@@ -1,4 +1,5 @@
-// C ABI of the sweet-fcitx5 static library (see ../src/lib.rs).
+// C ABI of the sweet-fcitx5 static library (see ../src/lib.rs), used by the
+// fcitx5 addon and the IBus engine (crates/ibus).
 #pragma once
 
 #include <stdbool.h>
