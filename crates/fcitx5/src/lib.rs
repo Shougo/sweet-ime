@@ -1,4 +1,5 @@
-//! C ABI over the Sweet IME engine, used by the fcitx5 addon (`cpp/`).
+//! C ABI over the Sweet IME engine, used by the fcitx5 addon (`cpp/`) and
+//! the IBus engine (`../ibus`).
 //!
 //! One `SweetContext` per input context. The frontend feeds key events with
 //! X keysyms, which are mapped to the Windows virtual-key codes the key map
