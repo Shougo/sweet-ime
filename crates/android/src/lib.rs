@@ -496,8 +496,8 @@ impl Context {
         }
         self.cloud.clear();
         for item in items.split(ITEM).take(24) {
-            if !item.is_empty()
-                && !item.chars().any(char::is_control)
+            // The same check as desktop cloud candidates, for every source.
+            if sweet_engine::simeji::acceptable(item)
                 && !self.cloud.iter().any(|word| word == item)
             {
                 self.cloud.push(item.to_owned());
@@ -648,7 +648,8 @@ mod tests {
         }
         assert_eq!(context.cloud_reading().as_deref(), Some("かお"));
         assert!(context.apply_cloud("かおう", "(^^)").is_none());
-        let snapshot = context.apply_cloud("かお", "(^^)\u{1e}(^^)").unwrap();
+        // Duplicates and words with hidden characters (U+202E, U+FEFF) are dropped.
+        let snapshot = context.apply_cloud("かお", "(^^)\u{1e}(^^)\u{1e}\u{202e}(^^)\u{1e}\u{feff}").unwrap();
         assert_eq!(snapshot.split(FIELD).nth(6), Some("かお\u{1e}(^^)"));
 
         let snapshot = context.key(KEY_EXPAND).unwrap();

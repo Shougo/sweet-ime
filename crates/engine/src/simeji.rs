@@ -138,8 +138,9 @@ fn fetch(text: &str, field: &str, endpoint: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// Whether a candidate from a cloud service can be shown.
-fn acceptable(word: &str) -> bool {
+/// Whether a candidate from a cloud service can be shown: not blank, not
+/// too long, and without characters that hide or reorder what is shown.
+pub fn acceptable(word: &str) -> bool {
     !word.trim().is_empty() && word.encode_utf16().count() <= 160 && !word.chars().any(invisible)
 }
 
