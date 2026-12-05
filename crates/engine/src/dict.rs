@@ -18,6 +18,11 @@
 //!
 //! The FST maps each reading to `(first_entry << 24) | count`.
 //! Each entry is 12 bytes: lid u16, rid u16, cost i16, surface_len u16, surface_off u32.
+//!
+//! A lexicon (an external dictionary, see [`crate::external_dict`]) has the
+//! magic `b"SWLEX001"`, no connection matrix (`conn_off` is 0) and always a
+//! feature section. Its POS ids index its own feature table, which is mapped
+//! to the system dictionary's ids by feature when the lexicon is opened.
 
 use fst::raw::Output;
 use memmap2::Mmap;
@@ -27,6 +32,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 const MAGIC: &[u8; 8] = b"SWDICT01";
+const LEXICON_MAGIC: &[u8; 8] = b"SWLEX001";
 const HEADER_LEN: usize = 80;
 const ENTRY_LEN: usize = 12;
 
@@ -175,6 +181,8 @@ pub struct Dictionary {
     str_off: usize,
     str_end: usize,
     conn_off: usize,
+    /// A lexicon without a connection matrix.
+    lexicon: bool,
     /// Precomputed coarse POS class and feature flags per POS id (`dim` bytes).
     pos_meta: Box<[u8]>,
     /// Start of the POS feature section in `map`, or 0 when absent.
@@ -207,9 +215,10 @@ impl Dictionary {
             return Err(invalid("dictionary changed while opening"));
         }
         let b: &[u8] = &map;
-        if b.len() < HEADER_LEN || &b[..8] != MAGIC {
+        if b.len() < HEADER_LEN || (&b[..8] != MAGIC && &b[..8] != LEXICON_MAGIC) {
             return Err(invalid("not a sweet-ime dictionary"));
         }
+        let lexicon = &b[..8] == LEXICON_MAGIC;
         let dim = rd_u32(b, 8) as usize;
         let unk_id = rd_u16(b, 12);
         if dim > usize::from(u16::MAX) + 1 || usize::from(unk_id) >= dim {
@@ -234,14 +243,22 @@ impl Dictionary {
         let str_off = read_size(48)?;
         let str_end = section_end(str_off, read_size(56)?, 1)?;
         let conn_off = read_size(64)?;
-        let class_off = section_end(conn_off, dim, dim * 2)?;
-        let class_end = section_end(class_off, dim, 1)?;
+        let (class_off, class_end) = if lexicon {
+            if conn_off != 0 {
+                return Err(invalid("lexicon with a connection matrix"));
+            }
+            (str_end, str_end)
+        } else {
+            let class_off = section_end(conn_off, dim, dim * 2)?;
+            (class_off, section_end(class_off, dim, 1)?)
+        };
         let feat_off = read_size(72)?;
         if fst_off < HEADER_LEN
             || ent_off < fst_end
             || str_off < ent_end
-            || conn_off < str_end
+            || (!lexicon && conn_off < str_end)
             || (feat_off != 0 && feat_off < class_end)
+            || (lexicon && feat_off == 0)
         {
             return Err(invalid("overlapping dictionary sections"));
         }
@@ -301,6 +318,7 @@ impl Dictionary {
             str_off,
             str_end,
             conn_off,
+            lexicon,
             pos_meta: pos_meta.into_boxed_slice(),
             feat_base: feat_off,
             feat_offs,
@@ -334,6 +352,12 @@ impl Dictionary {
         self.dim
     }
 
+    /// Whether this is a lexicon (an external dictionary) rather than a
+    /// system dictionary with a connection matrix.
+    pub fn is_lexicon(&self) -> bool {
+        self.lexicon
+    }
+
     pub fn unknown_id(&self) -> u16 {
         self.unk_id
     }
@@ -347,7 +371,7 @@ impl Dictionary {
     #[inline]
     pub fn connection(&self, rid: u16, lid: u16) -> i32 {
         let (row, col) = (usize::from(rid), usize::from(lid));
-        if row >= self.dim || col >= self.dim {
+        if self.lexicon || row >= self.dim || col >= self.dim {
             return 0;
         }
         let Some(o) = row
@@ -368,7 +392,7 @@ impl Dictionary {
     #[inline]
     pub(crate) fn connection_row_le(&self, rid: u16) -> Option<&[i16]> {
         #[cfg(target_endian = "little")]
-        {
+        if !self.lexicon {
             let start = self.conn_off + rid as usize * self.dim * 2;
             let bytes = self.map.get(start..start + self.dim * 2)?;
             if (bytes.as_ptr() as usize) % std::mem::align_of::<i16>() == 0 {
@@ -666,13 +690,26 @@ impl Dictionary {
     }
 }
 
+/// Builds a lexicon (an external dictionary): entries whose `lid` and `rid`
+/// index `pos_features`, without a connection matrix.
+pub fn build_lexicon(
+    out: &mut impl Write,
+    entries: Vec<SourceEntry>,
+    pos_features: &[String],
+) -> io::Result<()> {
+    if pos_features.is_empty() || pos_features.len() > usize::from(u16::MAX) {
+        return Err(invalid("invalid lexicon POS count"));
+    }
+    write_dictionary(out, LEXICON_MAGIC, entries, pos_features, None)
+}
+
 /// Builds a dictionary file.
 ///
 /// `pos_features[id]` is the id.def feature string; `matrix` is row-major
 /// `[rid * dim + lid]`.
 pub fn build(
     out: &mut impl Write,
-    mut entries: Vec<SourceEntry>,
+    entries: Vec<SourceEntry>,
     pos_features: &[String],
     matrix: &[i16],
 ) -> io::Result<()> {
@@ -680,6 +717,17 @@ pub fn build(
     if matrix.len() != dim * dim {
         return Err(invalid("matrix size does not match POS count"));
     }
+    write_dictionary(out, MAGIC, entries, pos_features, Some(matrix))
+}
+
+fn write_dictionary(
+    out: &mut impl Write,
+    magic: &[u8; 8],
+    mut entries: Vec<SourceEntry>,
+    pos_features: &[String],
+    matrix: Option<&[i16]>,
+) -> io::Result<()> {
+    let dim = pos_features.len();
     let unk_id = pos_features
         .iter()
         .position(|f| f.starts_with("名詞,一般,"))
@@ -738,8 +786,9 @@ pub fn build(
     let str_off = align(ent_off + ent_bytes.len());
     let conn_off = align(str_off + strings.len());
 
-    let mut buf: Vec<u8> = Vec::with_capacity(conn_off + matrix.len() * 2 + dim);
-    buf.extend_from_slice(MAGIC);
+    let matrix_len = matrix.map_or(0, <[i16]>::len);
+    let mut buf: Vec<u8> = Vec::with_capacity(conn_off + matrix_len * 2 + dim);
+    buf.extend_from_slice(magic);
     buf.extend_from_slice(&(dim as u32).to_le_bytes());
     buf.extend_from_slice(&unk_id.to_le_bytes());
     buf.extend_from_slice(&0u16.to_le_bytes());
@@ -750,7 +799,7 @@ pub fn build(
         entries.len(),
         str_off,
         strings.len(),
-        conn_off,
+        if matrix.is_some() { conn_off } else { 0 },
     ] {
         buf.extend_from_slice(&(v as u64).to_le_bytes());
     }
@@ -761,11 +810,13 @@ pub fn build(
     buf.resize(str_off, 0);
     buf.extend_from_slice(&strings);
     buf.resize(conn_off, 0);
-    for c in matrix {
-        buf.extend_from_slice(&c.to_le_bytes());
-    }
-    for f in pos_features {
-        buf.push(PosClass::classify(f) as u8);
+    if let Some(matrix) = matrix {
+        for c in matrix {
+            buf.extend_from_slice(&c.to_le_bytes());
+        }
+        for f in pos_features {
+            buf.push(PosClass::classify(f) as u8);
+        }
     }
     let feat_off = buf.len();
     for f in pos_features {

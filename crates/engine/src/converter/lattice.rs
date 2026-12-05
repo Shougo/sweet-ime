@@ -1862,6 +1862,7 @@ impl Converter {
         {
             add(x.surface.clone(), &mut out);
         }
+        self.external_extras(reading, &mut extras);
         // A name written both ways: katakana, then English (エヌビディア, NVIDIA).
         if let Some((katakana, spelling)) = crate::english::katakana_name(reading) {
             add(katakana.to_string(), &mut out);

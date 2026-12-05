@@ -114,6 +114,8 @@ pub struct Converter {
     reranker: Option<Box<dyn Reranker>>,
     history: Mutex<UserHistory>,
     user_dict: Mutex<UserDictionary>,
+    /// External dictionaries, opened when a conversion first needs them.
+    external: Mutex<crate::external_dict::ExternalDictionaries>,
     /// POS ids for numbers in kanji and in Arabic digits, when the
     /// dictionary records POS features.
     number_pos: Option<(u16, u16)>,
@@ -169,6 +171,7 @@ impl Converter {
             reranker: None,
             history: Mutex::new(UserHistory::new()),
             user_dict: Mutex::new(UserDictionary::new()),
+            external: Mutex::default(),
             number_pos,
             noun_pos,
             release_phrase_pos,
@@ -208,6 +211,28 @@ impl Converter {
     pub fn with_user_dict(self, d: UserDictionary) -> Self {
         *self.user_dict.lock().unwrap_or_else(|e| e.into_inner()) = d;
         self
+    }
+
+    pub fn with_external_dictionaries(self, d: crate::external_dict::ExternalDictionaries) -> Self {
+        *self.external.lock().unwrap_or_else(|e| e.into_inner()) = d;
+        self
+    }
+
+    /// The external dictionaries, opened on first use and re-opened when
+    /// their folder or settings changed.
+    pub(crate) fn external(&self) -> std::sync::MutexGuard<'_, crate::external_dict::ExternalDictionaries> {
+        let mut d = self.external.lock().unwrap_or_else(|e| e.into_inner());
+        d.refresh(&self.dict);
+        d
+    }
+
+    /// The names and word counts of the external dictionaries in use.
+    pub fn external_dictionaries(&self) -> Vec<(String, usize)> {
+        self.external()
+            .dicts()
+            .iter()
+            .map(|d| (d.name().to_owned(), d.word_count()))
+            .collect()
     }
 
     /// The user dictionary, re-read if its file changed (checked at most
@@ -293,6 +318,19 @@ impl Converter {
                     break;
                 }
                 push_unique(&w.surface, &mut out);
+            }
+        }
+        // Then external dictionary words, which the system dictionary's
+        // predictions below would not include.
+        if !prefix.is_empty() && out.len() < n {
+            let external = self.external();
+            for d in external.dicts() {
+                for surface in d.predictive(prefix, n) {
+                    if out.len() >= n {
+                        break;
+                    }
+                    push_unique(&surface, &mut out);
+                }
             }
         }
         if out.len() >= n {
