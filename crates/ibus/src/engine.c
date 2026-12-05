@@ -313,6 +313,13 @@ static gboolean sweet_engine_process_key_event(IBusEngine *engine, guint keyval,
     }
     const uint32_t r = sweet_process_key(e->ctx, keyval, unicode, mods, allow_cloud(e));
     if (!(r & SWEET_RESULT_CONSUMED)) {
+        // A key the engine leaves to the app while composing (Ctrl+Left)
+        // moves the caret, and GTK3 then resets without committing the shown
+        // text. Commit it now, while the client still has focus.
+        if (!release && !is_modifier(keyval) && sweet_is_active(e->ctx)) {
+            sweet_commit_all(e->ctx);
+            update_ui(e);
+        }
         return FALSE;
     }
     update_ui(e);

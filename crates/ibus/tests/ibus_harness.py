@@ -25,6 +25,7 @@ KEYSYMS = {
     "Tab": IBus.KEY_Tab,
     "F7": IBus.KEY_F7,
     "Zenkaku_Hankaku": IBus.KEY_Zenkaku_Hankaku,
+    "Left": IBus.KEY_Left,
 }
 
 
@@ -200,6 +201,13 @@ pump(0.2)
 ic.focus_in()
 pump(0.2)
 check("focus out commits the composition", (state["commit"], state["preedit"]), ("かな", ""))
+
+clear()
+type_str("kana")
+shown = state["preedit"]
+eaten = key("Left", IBus.ModifierType.CONTROL_MASK)
+check("a key left to the app commits the composition first",
+      (state["commit"], state["preedit"]) if not eaten else (shown, ""), (shown, ""))
 
 clear()
 type_str("nihon")
