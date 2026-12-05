@@ -206,8 +206,8 @@ clear()
 type_str("kana")
 shown = state["preedit"]
 eaten = key("Left", IBus.ModifierType.CONTROL_MASK)
-check("a key left to the app commits the composition first",
-      (state["commit"], state["preedit"]) if not eaten else (shown, ""), (shown, ""))
+check("ctrl+left goes to the app", eaten, False)
+check("a key left to the app commits the composition first", (state["commit"], state["preedit"]), (shown, ""))
 
 clear()
 type_str("nihon")
