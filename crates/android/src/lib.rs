@@ -495,7 +495,7 @@ impl Context {
             return None;
         }
         self.cloud.clear();
-        for item in items.split(ITEM).take(12) {
+        for item in items.split(ITEM).take(24) {
             if !item.is_empty()
                 && !item.chars().any(char::is_control)
                 && !self.cloud.iter().any(|word| word == item)

@@ -34,7 +34,7 @@ impl Session {
         if key != Key::Space
             || self.is_converting()
             || self.comp.live_typo.is_some()
-            || !self.options.simeji_cloud
+            || !self.options.cloud_candidates()
             || self.is_restricted()
         {
             return None;
@@ -51,10 +51,14 @@ impl Session {
             && self.simeji_request.is_none()
             && cv.segs.len() == 1
             && cv.segs[0].reading == reading
-            && self.options.simeji_cloud
+            && self.options.cloud_candidates()
             && !self.is_restricted()
         {
-            self.simeji_request = crate::simeji::submit(reading, ready);
+            let sources = crate::simeji::Sources {
+                google: self.options.google_cloud,
+                simeji: self.options.simeji_cloud,
+            };
+            self.simeji_request = crate::simeji::submit(reading, sources, ready);
             return self.simeji_request.is_some();
         }
         false
@@ -65,7 +69,7 @@ impl Session {
             return false;
         }
         self.cancel_simeji();
-        if !self.options.simeji_cloud
+        if !self.options.cloud_candidates()
             || self.is_restricted()
             || response.items.is_empty()
             || self.conv.is_none()

@@ -592,7 +592,8 @@ public final class SweetIme extends InputMethodService implements KeyboardView.L
         clearUndo();
         theme = Theme.of(this);
         displayFont = ImeFont.selected(this);
-        cloudEnabled = Prefs.flag(this, Prefs.SIMEJI_CLOUD, false);
+        cloudEnabled = Prefs.flag(this, Prefs.SIMEJI_CLOUD, false)
+                || Prefs.flag(this, Prefs.GOOGLE_CLOUD, false);
         if (hwCandidateRoot != null) {
             hwCandidateRoot.setBackgroundColor(theme.background);
             if (hwCandidateDivider != null) hwCandidateDivider.setBackgroundColor(theme.specialKey);
@@ -653,7 +654,8 @@ public final class SweetIme extends InputMethodService implements KeyboardView.L
             if (candidateItems.length == 0) requestHideSelf(0);
             return;
         }
-        cloudEnabled = Prefs.flag(this, Prefs.SIMEJI_CLOUD, false);
+        cloudEnabled = Prefs.flag(this, Prefs.SIMEJI_CLOUD, false)
+                || Prefs.flag(this, Prefs.GOOGLE_CLOUD, false);
         // Keep the attached view and its navigation-bar insets when changing themes.
         if (keyboard != null) {
             refreshTheme();
@@ -1339,7 +1341,7 @@ public final class SweetIme extends InputMethodService implements KeyboardView.L
         boolean searching = cloudLookup != null;
         cloudButton.setEnabled(!searching);
         cloudButton.setAlpha(searching ? 0.5f : 1f);
-        cloudButton.setContentDescription(searching ? "Simejiで顔文字を検索中" : "Simejiで顔文字を検索");
+        cloudButton.setContentDescription(searching ? "クラウド候補を検索中" : "クラウド候補を検索");
     }
 
     private void cancelCloud() {
@@ -1355,18 +1357,43 @@ public final class SweetIme extends InputMethodService implements KeyboardView.L
         String reading = cloudReading();
         if (reading == null || cloudLookup != null || getCurrentInputConnection() == null) return;
         long requestId = ++cloudRequestId;
+        boolean google = Prefs.flag(this, Prefs.GOOGLE_CLOUD, false);
+        boolean simeji = Prefs.flag(this, Prefs.SIMEJI_CLOUD, false);
         cloudLookup = cloudWorker.submit(() -> {
-            String items;
-            try {
-                items = SimejiCloud.lookup(reading);
-            } catch (java.io.IOException | org.json.JSONException error) {
-                Log.d(TAG, "Simeji lookup failed: " + error.getClass().getSimpleName());
-                items = null;
+            // Conversions first, then kaomoji. A lookup that fails leaves
+            // the other's candidates; null means every lookup failed.
+            java.util.LinkedHashSet<String> words = new java.util.LinkedHashSet<>();
+            boolean answered = false;
+            if (google) {
+                try {
+                    addItems(words, GoogleCloud.lookup(reading));
+                    answered = true;
+                } catch (java.io.IOException | org.json.JSONException error) {
+                    Log.d(TAG, "Google lookup failed: " + error.getClass().getSimpleName());
+                }
             }
-            String result = items;
+            if (simeji) {
+                try {
+                    addItems(words, SimejiCloud.lookup(reading));
+                    answered = true;
+                } catch (java.io.IOException | org.json.JSONException error) {
+                    Log.d(TAG, "Simeji lookup failed: " + error.getClass().getSimpleName());
+                }
+            }
+            String result = answered ? String.join(CLOUD_SEPARATOR, words) : null;
             main.post(() -> publishCloud(requestId, reading, result));
         });
         updateCloudButton();
+    }
+
+    /** Separates the candidates a cloud lookup returns (U+001E). */
+    private static final String CLOUD_SEPARATOR = "\u001e";
+
+    private static void addItems(java.util.Set<String> words, String items) {
+        if (items == null || items.isEmpty()) return;
+        for (String item : items.split(CLOUD_SEPARATOR)) {
+            if (!item.isEmpty()) words.add(item);
+        }
     }
 
     private void publishCloud(long requestId, String reading, String result) {
