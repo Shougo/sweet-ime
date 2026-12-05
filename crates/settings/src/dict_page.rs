@@ -79,7 +79,7 @@ impl DictPage {
         if private_mode {
             ui.label(
                 RichText::new(
-                    "プライベートモード中は、この辞書の単語は変換や予測に使われません。",
+                    "プライベートモード中は、ユーザー辞書と外部辞書の単語は変換や予測に使われません。",
                 )
                 .small()
                 .weak(),

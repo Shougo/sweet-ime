@@ -322,7 +322,7 @@ impl Converter {
         }
         // Then external dictionary words, which the system dictionary's
         // predictions below would not include.
-        if !prefix.is_empty() && out.len() < n {
+        if !prefix.is_empty() && !self.private_mode() && out.len() < n {
             let external = self.external();
             for d in external.dicts() {
                 for surface in d.predictive(prefix, n) {

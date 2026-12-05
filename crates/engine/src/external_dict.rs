@@ -142,7 +142,7 @@ pub fn is_lexicon(bytes: &[u8]) -> bool {
 
 /// The dictionaries turned off in the settings file: one file name per line.
 pub fn disabled(settings: &Path) -> HashSet<String> {
-    std::fs::read_to_string(settings)
+    crate::user_file::read(settings)
         .map(|text| {
             text.lines()
                 .map(str::trim)
@@ -168,10 +168,7 @@ pub fn set_enabled(settings: &Path, name: &str, on: bool) -> io::Result<()> {
         text.push_str(&n);
         text.push('\n');
     }
-    if let Some(dir) = settings.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(settings, text)
+    crate::user_file::write(settings, &text)
 }
 
 /// The lexicon files in `dir`, sorted by name.
@@ -220,7 +217,13 @@ pub struct ExternalDictionaries {
     dicts: Vec<ExternalDictionary>,
     stamp: Option<Stamp>,
     checked: Option<Instant>,
+    /// When to try again a lexicon that could not be opened (a file being
+    /// written, or one another process is replacing).
+    retry_at: Option<Instant>,
 }
+
+/// How long to wait before opening a lexicon that failed again.
+const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl ExternalDictionaries {
     /// Lexicons in `dir`, turned on or off in the `settings` file.
@@ -248,18 +251,20 @@ impl ExternalDictionaries {
         }
         self.checked = Some(now);
         let stamp = Stamp::read(dir, settings);
-        if self.stamp.as_ref() == Some(&stamp) {
+        if self.stamp.as_ref() == Some(&stamp) && self.retry_at.is_none_or(|t| now < t) {
             return;
         }
         let off = disabled(settings);
         // Unmap the old files first, so a replaced file is not kept open.
         self.dicts.clear();
-        self.dicts = stamp
-            .files
-            .keys()
-            .filter(|name| !off.contains(*name))
-            .filter_map(|name| ExternalDictionary::open(&dir.join(name), system).ok())
-            .collect();
+        let mut failed = false;
+        for name in stamp.files.keys().filter(|name| !off.contains(*name)) {
+            match ExternalDictionary::open(&dir.join(name), system) {
+                Ok(d) => self.dicts.push(d),
+                Err(_) => failed = true,
+            }
+        }
+        self.retry_at = failed.then(|| now + RETRY_AFTER);
         self.stamp = Some(stamp);
     }
 

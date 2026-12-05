@@ -183,6 +183,11 @@ impl Converter {
     /// already has for the same reading is left to the system dictionary,
     /// whose part of speech and cost are more precise.
     pub(super) fn external_extras(&self, text: &str, out: &mut Vec<Extra>) {
+        // Like the user dictionary, external dictionaries may hold personal
+        // words, so private mode leaves them out.
+        if self.private_mode() {
+            return;
+        }
         let external = self.external();
         if external.dicts().is_empty() {
             return;
