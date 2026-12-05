@@ -29,7 +29,7 @@ Sweet IME は GitHub Flow を使います。変更ごとに最新の `main` か�
 3. Rust の変更箇所は `rustfmt` で整形します。短いコミットメッセージで変更内容を表してください。
 4. 変更した箇所の動作を確認し、作業ブランチをプッシュして `main` への PR を作ります。マージ後は作業ブランチを削除できます。
 
-Windows、Linux（fcitx5）、macOS、Android のビルド手順は下の [ソースからビルドする](#ソースからビルドする) を参照してください。生成した辞書、モデル、ビルド成果物は Git に追加しないでください。
+Windows、Linux（fcitx5 / IBus）、macOS、Android のビルド手順は下の [ソースからビルドする](#ソースからビルドする) を参照してください。生成した辞書、モデル、ビルド成果物は Git に追加しないでください。
 
 ### AI ツールを使う場合
 
@@ -48,13 +48,14 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 `dist\` とインストーラー `out\SweetIME-Setup.exe` を生成します。辞書のみ作成する場合は `./scripts/build-dictionary.ps1 -Output data/system.dict` を実行します。
 
-### Linux (fcitx5)
+### Linux
 ```sh
 # Nix ビルド + D-Bus テストハーネス
 nix build
-nix develop --command sh crates/fcitx5/tests/run-dbus-harness.sh result
+nix develop .#fcitx5-test --command sh crates/fcitx5/tests/run-dbus-harness.sh result
+nix develop .#ibus-test --command sh crates/ibus/tests/run-ibus-harness.sh result
 
-# ポータブルバイナリアーカイブ生成
+# 両フロントエンドを含むアーカイブの生成（fcitx5 と IBus の開発ライブラリが必要）
 bash scripts/package-linux.sh x86_64 out/SweetIME-Linux-x86_64.tar.gz
 ```
 

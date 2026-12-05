@@ -9,6 +9,7 @@
   pkg-config,
   makeWrapper,
   fcitx5,
+  ibus,
   cairo,
   pango,
   wayland,
@@ -76,6 +77,7 @@ stdenv.mkDerivation (finalAttrs: {
   ];
   buildInputs = [
     fcitx5
+    ibus
     cairo
     pango
     wayland
@@ -100,6 +102,13 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   postBuild = ''
+    cmake -S ../crates/ibus -B ibus \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$out" \
+      -DSWEET_DATADIR="$out/share/sweet-ime" \
+      -DSWEET_SETTINGS:STRING="$out/bin/sweet-settings"
+    cmake --build ibus --parallel "$NIX_BUILD_CORES"
+
     sudachi_dir="$NIX_BUILD_TOP/sudachidict"
     mkdir -p "$sudachi_dir"
     for zip in ${lib.escapeShellArgs (map builtins.toString sudachiLexicons)}; do
@@ -109,6 +118,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   postInstall = ''
+    cmake --install ibus
     install -Dm644 system.dict "$out/share/sweet-ime/system.dict"
     install -Dm755 "$CARGO_TARGET_DIR/release/sweet-settings" "$out/bin/sweet-settings"
     "$out/bin/sweet-settings" --write-fcitx-themes "$out/share/fcitx5/themes"
@@ -130,9 +140,10 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   meta = {
-    description = "Japanese input method with a dictionary lattice and optional neural reranking (fcitx5 addon)";
+    description = "Japanese input method with a dictionary lattice and optional neural reranking (fcitx5 and IBus)";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;
     mainProgram = "sweet-settings";
+    isIbusEngine = true;
   };
 })

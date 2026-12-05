@@ -27,6 +27,11 @@ Mozc `evaluation.tsv`（397 件）では、ラティスのみ **76.8%** に対�
 - **ホットスワップ更新**: 起動中のアプリごとに 1 回まで、アプリを再起動せずに新しいコアへ切り替えられます（それ以降の更新はアプリ再起動で反映）。
 - **インストーラーのプレビュー**: `SweetIME-Setup.exe --preview` でシステムを変更せずに画面を確認できます。
 
+### Linux
+
+- **IBus**: 候補ウィンドウの見た目は IBus またはデスクトップ環境が管理します。tar.gz 版の更新後は再ログインすると新しいエンジンが読み込まれます。
+- **IBus のコンポーネントの場所**: 標準インストールでは通常 `/usr/share/ibus/component` に `sweetime.xml` を置きます。配置先を指定するには `sudo ./install.sh --ibus-component-dir /path/to/ibus/component` を使います。`--prefix` で標準以外のインストール先を指定した場合、XML の既定の配置先はその配下の `share/ibus/component` です。IBus の検索先に合わせて `--ibus-component-dir` を指定するか、セッションの `IBUS_COMPONENT_PATH` に標準の検索先と追加のディレクトリをコロン区切りで設定してください。アンインストール時はインストール時のオプションに `--uninstall` を加えます。
+
 ### Linux (fcitx5)
 - **インストーラーのオプション**: `install.sh` は `--prefix <dir>`、`--addon-dir <dir>`、`--uninstall` に対応しています。
 - **自動更新**: fcitx5 の起動時に 1 日 1 回まで新しいリリースを確認し、デスクトップ通知（`notify-send`）で知らせます。通知または設定アプリの **更新する** を選ぶと、アーカイブをダウンロードして署名付き SHA-256 を検証し、`pkexec`（polkit）経由で同じ場所へ `install.sh` を実行して fcitx5 を再起動します。
