@@ -220,11 +220,13 @@ static void update_ui(SweetEngine *e) {
                                    from, to);
     }
     const uint32_t caret = MIN(sweet_preedit_caret(ctx), (uint32_t)pre_len);
-    // The engine commits the composition itself when focus moves away or the
-    // client resets (finish_composition), so the client must not.
+    // When focus moves away or the client resets, ibus-daemon or the client
+    // commits the shown text, as Windows and the fcitx5 frontend keep it. The
+    // engine cannot: ibus-daemon drops a commit sent after focus out, and on
+    // reset it has already committed the shown text for most clients.
     ibus_engine_update_preedit_text_with_mode(engine, preedit,
                                               (guint)g_utf8_pointer_to_offset(pre, pre + caret),
-                                              pre_len > 0, IBUS_ENGINE_PREEDIT_CLEAR);
+                                              pre_len > 0, IBUS_ENGINE_PREEDIT_COMMIT);
 
     const uint32_t n = sweet_candidate_count(ctx);
     const gboolean suggestion = sweet_candidate_kind(ctx) == 1;
@@ -347,10 +349,10 @@ static void sweet_engine_candidate_clicked(IBusEngine *engine, guint index, guin
     }
 }
 
-/// Focus moved away, the client reset, or the engine was switched: commit
-/// the composition, as Windows and the fcitx5 frontend keep the text. The
-/// engine resolves pending romaji (にほn commits にほん) and learns a chosen
-/// candidate.
+/// Focus moved away, the client reset, or the engine was switched: IBus
+/// has committed the shown text (IBUS_ENGINE_PREEDIT_COMMIT). Finish the
+/// composition so a chosen candidate is learned, without sending the text
+/// again.
 static void finish_composition(SweetEngine *e) {
     if (!e->ctx) {
         return;
@@ -358,7 +360,10 @@ static void finish_composition(SweetEngine *e) {
     sweet_reset_modifier_tap(e->ctx);
     if (sweet_is_active(e->ctx)) {
         sweet_commit_all(e->ctx);
-        update_ui(e);
+        IBusEngine *engine = IBUS_ENGINE(e);
+        ibus_engine_hide_preedit_text(engine);
+        ibus_engine_hide_lookup_table(engine);
+        ibus_engine_hide_auxiliary_text(engine);
     }
 }
 
